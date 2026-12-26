@@ -1,0 +1,26 @@
+Vehicle Return and End-of-Lease Policy
+
+Document reference: POL-004
+Version: 1.0
+
+Customers must arrange vehicle collection or return at least 14 days before the end of their leasing agreement.
+
+Vehicles must be returned with all original keys, accessories, documentation and supplied equipment.
+
+Normal wear and tear is accepted. Damage exceeding normal wear and tear will be subject to additional charges.
+
+The following standard charges apply:
+
+- Missing vehicle key: £250.
+- Missing EV charging cable: £300.
+- Missing service documentation: £75.
+- Excessive interior cleaning: £100.
+- Missed vehicle collection appointment: £85.
+
+Electric vehicles must be returned with a minimum battery charge of 50%.
+
+Petrol, diesel and hybrid vehicles must be returned with at least one-quarter of a tank of fuel.
+
+Customers wishing to extend their leasing agreement must submit a request at least 30 days before the contract expires.
+
+Any outstanding excess mileage charges, damage charges or unpaid contractual payments will be included in the final settlement.

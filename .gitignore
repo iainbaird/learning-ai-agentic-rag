@@ -1,0 +1,15 @@
+# Virtual environment
+.venv/
+
+# API credentials
+.env
+
+# Python cache files
+__pycache__/
+*.pyc
+
+# Generated index storage
+storage/
+
+# Application logs
+*.log
