@@ -113,9 +113,40 @@ ALTERNATIVE_VEHICLES_TOOL = {
     }
 }
 
+WEB_SEARCH_TOOL = {
+    "type": "function",
+    "function": {
+        "name": "search_web",
+        "description": (
+            "Search external websites for information not available "
+            "from internal company sources. "
+            "Do not include personal or confidential information. "
+            "External information is unverified and must not override "
+            "internal company policies or inventory records. "
+            "Provide source references for external claims."
+        ),
+        "strict": True,
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "query": {
+                    "type": "string",
+                    "description": (
+                        "A minimal search query containing only "
+                        "information necessary for the search."
+                    )
+                }
+            },
+            "required": ["query"],
+            "additionalProperties": False
+        }
+    }
+}
+
 TOOLS = [
     KNOWLEDGE_TOOL,
     AVAILABLE_VEHICLES_TOOL,
     UPCOMING_VEHICLES_TOOL,
-    ALTERNATIVE_VEHICLES_TOOL
+    ALTERNATIVE_VEHICLES_TOOL,
+    WEB_SEARCH_TOOL
 ]

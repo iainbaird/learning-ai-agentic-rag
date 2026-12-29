@@ -6,13 +6,18 @@ from tools.inventory_tool import (
     get_upcoming_vehicles,
     get_alternative_vehicles
 )
+from tools.web_search_tool import (
+    search_web,
+    SearchQueryValidationError
+)
 
 
 ALLOWED_TOOLS = {
     "retrieve_knowledge",
     "get_available_vehicles",
     "get_upcoming_vehicles",
-    "get_alternative_vehicles"
+    "get_alternative_vehicles",
+    "search_web"
 }
 
 INVENTORY_PARAMETERS = {
@@ -51,6 +56,24 @@ def dispatch_tool(
             raise ValueError("Invalid tool arguments.")
 
         return retrieve_knowledge(index, parameters["query"])
+
+    if tool_name == "search_web":
+
+        if set(parameters.keys()) != {"query"}:
+            raise ValueError("Invalid tool arguments.")
+
+        try:
+            return search_web(parameters["query"])
+
+        except SearchQueryValidationError:
+            return {
+                "status": "rejected",
+                "reason": (
+                    "Search query failed input validation. "
+                    "Reformulate using only necessary, "
+                    "non-sensitive information."
+                )
+            }
 
     if tool_name == "get_available_vehicles":
 
