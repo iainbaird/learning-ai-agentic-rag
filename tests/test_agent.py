@@ -11,13 +11,20 @@ def main():
     index = build_index()
 
     query = (
-    "How much will I be charged if I return my vehicle "
-    "with a missing EV charging cable and a damaged alloy wheel?"
-)
+        "I am looking for a Kia EV6 electric SUV "
+        "with a maximum budget of £450 per month. "
+        "Do you have one available?"
+    )
 
     print(f"\nUser query: {query}")
 
-    response = run_agent(client, index, query)
+    response = run_agent(
+        client,
+        index,
+        query,
+        age=20,
+        licence_months=24
+    )
 
     print(f"\nAgent response: {response}")
 

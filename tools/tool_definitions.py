@@ -1,3 +1,53 @@
+AVAILABLE_VEHICLES_TOOL = {
+    "type": "function",
+    "function": {
+        "name": "get_available_vehicles",
+        "description": (
+            "Search for vehicles currently available for leasing "
+            "using the customer's specified preferences."
+        ),
+        "strict": True,
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "manufacturer": {
+                    "type": ["string", "null"],
+                    "description": "Requested vehicle manufacturer."
+                },
+                "model": {
+                    "type": ["string", "null"],
+                    "description": "Requested vehicle model."
+                },
+                "fuel_type": {
+                    "type": ["string", "null"],
+                    "enum": [
+                        "Petrol", "Diesel", "Hybrid", "Electric", None
+                    ],
+                    "description": "Requested fuel type."
+                },
+                "vehicle_category": {
+                    "type": ["string", "null"],
+                    "enum": ["Hatchback", "Saloon", "SUV", None],
+                    "description": "Requested vehicle category."
+                },
+                "max_monthly_price_pence": {
+                    "type": ["integer", "null"],
+                    "description": "Maximum monthly budget in UK pence."
+                }
+            },
+            "required": [
+                "manufacturer",
+                "model",
+                "fuel_type",
+                "vehicle_category",
+                "max_monthly_price_pence"
+            ],
+            "additionalProperties": False
+        }
+    }
+}
+
+
 KNOWLEDGE_TOOL = {
     "type": "function",
     "function": {
@@ -22,4 +72,50 @@ KNOWLEDGE_TOOL = {
     }
 }
 
-TOOLS = [KNOWLEDGE_TOOL]
+UPCOMING_VEHICLES_TOOL = {
+    "type": "function",
+    "function": {
+        "name": "get_upcoming_vehicles",
+        "description": (
+            "Search for vehicles expected to become available "
+            "within the next 60 days. Only request this tool "
+            "if the current availability search returned no matches. "
+            "The original customer search criteria are reused."
+        ),
+        "strict": True,
+        "parameters": {
+            "type": "object",
+            "properties": {},
+            "required": [],
+            "additionalProperties": False
+        }
+    }
+}
+
+ALTERNATIVE_VEHICLES_TOOL = {
+    "type": "function",
+    "function": {
+        "name": "get_alternative_vehicles",
+        "description": (
+            "Search for alternative vehicles currently available. "
+            "Only request this tool if both current and upcoming "
+            "availability searches returned no matches. "
+            "Only manufacturer and model preferences are relaxed. "
+            "All other original search constraints are preserved."
+        ),
+        "strict": True,
+        "parameters": {
+            "type": "object",
+            "properties": {},
+            "required": [],
+            "additionalProperties": False
+        }
+    }
+}
+
+TOOLS = [
+    KNOWLEDGE_TOOL,
+    AVAILABLE_VEHICLES_TOOL,
+    UPCOMING_VEHICLES_TOOL,
+    ALTERNATIVE_VEHICLES_TOOL
+]
