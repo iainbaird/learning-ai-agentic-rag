@@ -1,15 +1,24 @@
 from unittest.mock import patch
 
-from ddgs.exceptions import DDGSException
+from tavily.errors import (
+    BadRequestError,
+    ForbiddenError,
+    InvalidAPIKeyError,
+    MissingAPIKeyError,
+    UsageLimitExceededError,
+    TimeoutError as TavilyTimeoutError
+)
+
+from requests.exceptions import ConnectionError, HTTPError
 from tools.web_search_tool import search_web
 
 
 def test_no_results():
 
-    with patch("tools.web_search_tool.DDGS") as mock_client:
+    with patch("tools.web_search_tool.TavilyClient") as mock_client:
 
-        client = mock_client.return_value.__enter__.return_value
-        client.text.side_effect = DDGSException("No results found.")
+        client = mock_client.return_value
+        client.search.return_value = {"results": []}
 
         result = search_web("Kia EV6 driving range")
 
@@ -21,18 +30,22 @@ def test_no_results():
 def test_service_failures():
 
     failures = [
-        "Connection timed out.",
-        "Rate limit exceeded.",
-        "Service unavailable.",
-        "Request failed: https://example.com/?q=confidential"
+        BadRequestError("Invalid request."),
+        ForbiddenError("Access forbidden."),
+        InvalidAPIKeyError("Invalid API key."),
+        MissingAPIKeyError(),
+        UsageLimitExceededError("Usage limit exceeded."),
+        TavilyTimeoutError(10),
+        ConnectionError("Connection failed."),
+        HTTPError("Request failed: https://example.com/?q=confidential")
     ]
 
     for failure in failures:
 
-        with patch("tools.web_search_tool.DDGS") as mock_client:
+        with patch("tools.web_search_tool.TavilyClient") as mock_client:
 
-            client = mock_client.return_value.__enter__.return_value
-            client.text.side_effect = DDGSException(failure)
+            client = mock_client.return_value
+            client.search.side_effect = failure
 
             result = search_web("Kia EV6 driving range")
 
@@ -41,22 +54,25 @@ def test_service_failures():
                 "reason": "External search is currently unavailable."
             }
 
-            print("PASS: Service failure handled without exposing exception details.")
+            print(
+                f"PASS: {type(failure).__name__} handled "
+                "without exposing exception details."
+            )
 
 
 def test_invalid_output():
 
-    with patch("tools.web_search_tool.DDGS") as mock_client:
+    with patch("tools.web_search_tool.TavilyClient") as mock_client:
 
-        client = mock_client.return_value.__enter__.return_value
-        client.text.return_value = {"unexpected": "response"}
+        client = mock_client.return_value
+        client.search.return_value = {"unexpected": "response"}
 
         try:
             search_web("Kia EV6 driving range")
 
         except ValueError as error:
 
-            assert str(error) == "Invalid search response structure."
+            assert str(error) == "Invalid Tavily results structure."
 
             print("PASS: Output validation failure propagated.")
 
@@ -66,8 +82,13 @@ def test_invalid_output():
 
 if __name__ == "__main__":
 
-    test_no_results()
-    test_service_failures()
-    test_invalid_output()
+    with patch(
+        "tools.web_search_tool.os.getenv",
+        return_value="test-api-key"
+    ):
+
+        test_no_results()
+        test_service_failures()
+        test_invalid_output()
 
     print("\nAll web search failure handling tests passed.")

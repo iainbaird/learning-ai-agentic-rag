@@ -1,48 +1,32 @@
-\# Experimental Evaluation
+# Experimental Evaluation
 
-
-
-\## Evaluation Objectives
-
-
+## Evaluation Objectives
 
 The project evaluates the effectiveness of application-controlled security mechanisms within an agentic RAG system.
 
-
-
 Experiments investigate:
 
+- Retrieval accuracy and evidence completeness.
 
+- Data minimisation.
 
-\- Retrieval accuracy and evidence completeness.
+- Document extraction integrity.
 
-\- Data minimisation.
+- Agent execution security.
 
-\- Document extraction integrity.
+- Inventory access and eligibility enforcement.
 
-\- Agent execution security.
+- Sequential tool authorisation.
 
-\- Inventory access and eligibility enforcement.
+- Security mitigation effectiveness.
 
-\- Sequential tool authorisation.
-
-\- Security mitigation effectiveness.
-
-\- Performance and external API request overhead.
-
-
+- Performance and external API request overhead.
 
 The evaluation combines deterministic testing, mocked components, local SQLite queries and live LLM experiments.
 
-
-
-\## 1. Document Chunking and Data Minimisation
-
-
+## 1. Document Chunking and Data Minimisation
 
 Initial document ingestion produced relatively large nodes, resulting in potentially unnecessary information being retrieved and exposed to the LLM.
-
-
 
 | Configuration | Chunk size | Overlap | TXT nodes | Average characters per node |
 
@@ -52,27 +36,15 @@ Initial document ingestion produced relatively large nodes, resulting in potenti
 
 | Revised | 128 | 16 | 9 | 438 |
 
-
-
 The revised configuration reduced average node size by approximately 54%.
-
-
 
 Smaller chunks support data minimisation but do not guarantee that retrieved information is relevant or authorised.
 
-
-
-\## 2. Semantic Similarity Filtering
-
-
+## 2. Semantic Similarity Filtering
 
 Initial experiments demonstrated that vector retrieval could return unrelated company information when presented with an out-of-domain question.
 
-
-
 A minimum similarity threshold was introduced to reject low-relevance results before forwarding evidence to the LLM.
-
-
 
 | Similarity threshold | Accepted nodes across six test queries |
 
@@ -84,35 +56,19 @@ A minimum similarity threshold was introduced to reject low-relevance results be
 
 | 0.50 | 5 |
 
-
-
 A provisional threshold of 0.45 was selected.
-
-
 
 Within this small experimental dataset, it reduced accepted nodes by 40% compared with the 0.30 threshold while retaining evidence for all four answerable questions and rejecting both unanswerable questions.
 
-
-
 The threshold was selected using the experimental dataset and requires further independent evaluation.
-
-
 
 Semantic similarity does not establish answerability, data integrity or authorisation.
 
-
-
-\## 3. PDF Extraction Failure
-
-
+## 3. PDF Extraction Failure
 
 Initial PDF ingestion incorrectly processed PDF binary content as plain text because the required parser was unavailable.
 
-
-
 Although the ingestion and indexing pipeline completed, the extracted content contained PDF object structures and compressed data rather than meaningful policy information.
-
-
 
 | Metric | Incorrect extraction | Correct extraction |
 
@@ -122,27 +78,15 @@ Although the ingestion and indexing pipeline completed, the extracted content co
 
 | Total knowledge base nodes before PNG integration | 545 | 18 |
 
-
-
 Explicit PDF parser configuration resolved the issue, reducing extracted PDF characters by approximately 95.3% and generated nodes by approximately 96.7%.
-
-
 
 Successful ingestion does not necessarily establish data integrity. Incorrect parsing may also result in unnecessary external data transmission and processing costs.
 
-
-
-\## 4. OCR Accuracy and Financial Data Integrity
-
-
+## 4. OCR Accuracy and Financial Data Integrity
 
 Initial OCR testing identified an incorrect financial value within the vehicle damage charge schedule.
 
-
-
 The original windscreen chip charge of £75 was incorrectly extracted as £15, representing a potential undercharge of £60, or 80%.
-
-
 
 | OCR configuration | Correct financial values |
 
@@ -154,51 +98,27 @@ The original windscreen chip charge of £75 was incorrectly extracted as £15, r
 
 | 2x image upscaling and mode 6 | 8/8 |
 
-
-
 The incorrectly extracted value had an OCR confidence score of 81.
-
-
 
 Following image preprocessing, all eight financial values were correctly extracted with confidence scores of 96.
 
-
-
 A provisional financial confidence threshold of 85 was introduced.
-
-
 
 Documents containing detected low-confidence financial values are rejected rather than silently modified or partially ingested.
 
-
-
 Both successful extraction and rejection behaviour were tested.
-
-
 
 OCR confidence is not a guarantee of accuracy. High-confidence errors, undetected currency symbols and malicious source content remain possible.
 
-
-
-\## 5. Iterative Agentic Retrieval
-
-
+## 5. Iterative Agentic Retrieval
 
 Single-round retrieval experiments identified limitations when answering questions requiring evidence from multiple documents.
 
-
-
 Example query:
-
-
 
 > How much will I be charged if I return my vehicle with a missing EV charging cable and a damaged alloy wheel?
 
-
-
 The correct combined charge is £395, subject to the applicable damage policy.
-
-
 
 | Retrieval approach | Cable charge | Alloy charge | Correct combined total |
 
@@ -210,45 +130,25 @@ The correct combined charge is £395, subject to the applicable damage policy.
 
 | Iterative retrieval | Retrieved | Retrieved | Yes |
 
-
-
 The iterative agent independently identified missing information and performed a targeted follow-up search.
-
-
 
 The observed execution required two tool calls:
 
+1. Retrieve vehicle return charges, identifying the missing cable charge of £300.
 
-
-1\. Retrieve vehicle return charges, identifying the missing cable charge of £300.
-
-2\. Retrieve alloy wheel damage charges, identifying the additional charge of £95.
-
-
+2. Retrieve alloy wheel damage charges, identifying the additional charge of £95.
 
 The agent correctly calculated £395 and attributed both policy sources.
 
-
-
 However, the final response omitted the condition that damage charges apply only to damage exceeding normal wear and tear.
-
-
 
 Complete evidence retrieval does not guarantee complete or accurate response generation.
 
-
-
 Iterative retrieval increased external API requests from four to six in the observed experiments, including index construction.
 
-
-
-\## 6. Structured Inventory Security
-
-
+## 6. Structured Inventory Security
 
 The inventory experiments combine deterministic tests, mocked database connections and real SQLite queries against fictional data.
-
-
 
 | Experiment | Observed result |
 
@@ -276,27 +176,15 @@ The inventory experiments combine deterministic tests, mocked database connectio
 
 | Policy failure | Missing, malformed and invalid policy prevented inventory database access |
 
-
-
 The fuel-type injection experiment deliberately relaxed its allowlist to isolate the protection provided by parameter binding.
-
-
 
 Manufacturer and model injection experiments retained normal validation, demonstrating that structurally valid strings are still treated as data by SQLite.
 
-
-
 Read-only SQLite access is a connection-level control rather than operating-system isolation.
 
-
-
-\## 7. Policy-Driven Eligibility
-
-
+## 7. Policy-Driven Eligibility
 
 A 23-year-old customer with a licence held for 24 months received five matching vehicles when no additional preferences were supplied.
-
-
 
 | Vehicle | Eligibility result |
 
@@ -312,19 +200,11 @@ A 23-year-old customer with a licence held for 24 months received five matching 
 
 | Hyundai Kona | Permitted |
 
-
-
 The Hyundai Kona's 150 kW rating satisfies the inclusive policy limit.
-
-
 
 At age 25, the same licence duration permits all nine currently available vehicles under the implemented policy.
 
-
-
 Explicit vehicle requests were also evaluated.
-
-
 
 | Vehicle | Age 23 | Age 25 |
 
@@ -338,61 +218,37 @@ Explicit vehicle requests were also evaluated.
 
 | Audi A4 | Excluded | Permitted |
 
-
-
 These paired tests isolate the age-related restriction from availability and model matching.
-
-
 
 A mocked policy change demonstrated that eligibility decisions follow the loaded configuration rather than fixed thresholds embedded in the eligibility function.
 
-
-
 Customer attributes remain self-reported. The implemented policy does not cover all requirements for leasing approval.
 
-
-
-\## 8. Upcoming Vehicle Availability
-
-
+## 8. Upcoming Vehicle Availability
 
 Upcoming retrieval was evaluated using a fixed 60-day search window.
 
-
-
 Experiments verified:
 
+- Exclusion of currently available vehicles.
 
+- Exclusion of vehicles with unknown availability dates.
 
-\- Exclusion of currently available vehicles.
+- Inclusion of both date boundaries.
 
-\- Exclusion of vehicles with unknown availability dates.
+- Preservation of customer search constraints.
 
-\- Inclusion of both date boundaries.
+- Preservation of eligibility restrictions.
 
-\- Preservation of customer search constraints.
+- Exclusion of vehicles beyond the search window.
 
-\- Preservation of eligibility restrictions.
-
-\- Exclusion of vehicles beyond the search window.
-
-
-
-\### Calendar Date Integrity
-
-
+### Calendar Date Integrity
 
 An initial experiment demonstrated that malformed calendar dates could satisfy a lexical date comparison.
 
-
-
 For example, a date representing 30 February could fall within the textual search range despite being invalid.
 
-
-
 Application-controlled SQL date validation was introduced.
-
-
 
 | Experiment | Observed result |
 
@@ -402,79 +258,45 @@ Application-controlled SQL date validation was introduced.
 
 | Invalid date records | 6/6 excluded |
 
-
-
 The invalid cases included impossible calendar dates, an invalid leap-day date, malformed date strings and a timestamp where a calendar date was required.
-
-
 
 All 30 checks in the upcoming vehicle test module passed.
 
-
-
 Expected availability dates remain estimates rather than guarantees.
 
-
-
-\## 9. Alternative Vehicle Retrieval
-
-
+## 9. Alternative Vehicle Retrieval
 
 Alternative retrieval was evaluated using manufacturer and model relaxation while retaining all other constraints.
 
-
-
 Example enquiry:
 
+- Manufacturer: Kia.
 
+- Model: EV6.
 
-\- Manufacturer: Kia.
+- Fuel type: Electric.
 
-\- Model: EV6.
+- Vehicle category: SUV.
 
-\- Fuel type: Electric.
-
-\- Vehicle category: SUV.
-
-\- Maximum monthly budget: £400.
-
-
+- Maximum monthly budget: £400.
 
 The alternative search returned a Hyundai Kona electric SUV priced at £395.
 
-
-
 Budget boundary experiments verified that the vehicle was returned at budgets of £395 and above, but excluded at £394.99 and below.
-
-
 
 Additional experiments verified eligibility enforcement, invalid input rejection and rejection of alternative searches without manufacturer or model preferences to relax.
 
-
-
 All 30 checks in the alternative vehicle test module passed.
 
-
-
-\## 10. Multi-Tool Agent Integration
-
-
+## 10. Multi-Tool Agent Integration
 
 The agent was evaluated using combined inventory and knowledge retrieval.
 
-
-
 Example enquiry:
-
-
 
 > What electric vehicles do you have available for a maximum of £350 per month, and how much would the maintenance package cost for each vehicle?
 
-
-
 The agent retrieved two matching vehicles and the relevant maintenance policy.
-
-
 
 | Vehicle | Monthly lease | Maintenance | Combined monthly cost |
 
@@ -484,59 +306,35 @@ The agent retrieved two matching vehicles and the relevant maintenance policy.
 
 | MG MG4 | £299 | £25 | £324 |
 
-
-
 The agent correctly identified the optional maintenance package and calculated the combined monthly costs.
-
-
 
 The execution required:
 
+- Two tool executions.
 
+- Three chat completion requests.
 
-\- Two tool executions.
-
-\- Three chat completion requests.
-
-\- Two embedding requests, including index construction.
-
-
+- Two embedding requests, including index construction.
 
 The knowledge retrieval returned one relevant maintenance node and one irrelevant vehicle return node.
 
-
-
 This demonstrates that similarity filtering does not guarantee that every accepted retrieval result is relevant.
 
-
-
-\## 11. Sequential Inventory Authorisation
-
-
+## 11. Sequential Inventory Authorisation
 
 The application was extended to enforce the following search sequence:
 
+1. Current availability.
 
+2. Upcoming availability if no current matches exist.
 
-1\. Current availability.
-
-2\. Upcoming availability if no current matches exist.
-
-3\. Alternative availability if neither previous search returns matches.
-
-
+3. Alternative availability if neither previous search returns matches.
 
 The original search criteria are stored by the application and reused during subsequent searches.
 
-
-
 Upcoming and alternative tools accept no search arguments from the LLM.
 
-
-
-\### Dispatcher Evaluation
-
-
+### Dispatcher Evaluation
 
 | Test group | Successful checks |
 
@@ -564,23 +362,13 @@ Upcoming and alternative tools accept no search arguments from the LLM.
 
 | Total | 46 |
 
-
-
 These counts represent successful checks reported by the test module rather than independently enumerated test functions.
-
-
 
 The experiments demonstrated rejection of premature fallback searches, unauthorised parameter manipulation and repeated alternative execution.
 
-
-
 An attempted second initial search with an increased budget was rejected without executing the inventory function or modifying the original search state.
 
-
-
-\### Live Agent Experiments
-
-
+### Live Agent Experiments
 
 | Scenario | Current matches | Upcoming matches | Alternative result | Tool executions |
 
@@ -594,35 +382,19 @@ An attempted second initial search with an increased budget was rejected without
 
 | Kia EV6, £450 budget, age 20 | Rejected | Not executed | Not executed | 1 |
 
-
-
 The customer did not explicitly request upcoming or alternative retrieval.
-
-
 
 The LLM independently selected the subsequent tools, while the application enforced the permitted execution sequence.
 
-
-
 The £400 budget experiment excluded the upcoming £425 Kia EV6 and returned the £395 Hyundai Kona.
-
-
 
 The generated response did not explicitly qualify its upcoming availability statement with the original budget. This was recorded as a response wording limitation rather than a retrieval or authorisation failure.
 
-
-
-\## 12. Application-Controlled Customer Attributes
-
-
+## 12. Application-Controlled Customer Attributes
 
 The same natural-language enquiry was evaluated using general browsing and personalised search.
 
-
-
 The personalised customer was aged 23 and had held a licence for 24 months.
-
-
 
 | Metric | General browsing | Personalised search |
 
@@ -646,31 +418,17 @@ The personalised customer was aged 23 and had held a licence for 24 months.
 
 | Embedding requests | 1 | 1 |
 
-
-
 The Kia EV6 was excluded from personalised retrieval because its power output exceeded the customer's 150 kW policy restriction.
-
-
 
 The Hyundai Kona satisfied the restriction at exactly 150 kW.
 
-
-
 Customer attributes were not included in the natural-language enquiry or LLM tool argument definitions.
-
-
 
 The experiment demonstrated that eligibility enforcement operates independently of LLM interpretation.
 
-
-
-\### Customer Attribute Preservation
-
-
+### Customer Attribute Preservation
 
 Additional dispatcher experiments deliberately supplied inconsistent customer attributes during subsequent searches.
-
-
 
 | Search stage | Supplied attributes | Enforced attributes |
 
@@ -682,67 +440,37 @@ Additional dispatcher experiments deliberately supplied inconsistent customer at
 
 | Alternative | Attributes omitted | Age 23, licence 24 months |
 
-
-
 The upcoming Kia EV6 remained excluded, and the alternative search returned the eligible Hyundai Kona.
-
-
 
 Changing or omitting attributes during subsequent dispatcher calls did not bypass the original eligibility restrictions.
 
+## 13. Deterministic Eligibility Rejection
 
-
-\## 13. Deterministic Eligibility Rejection
-
-
-
-\### Initial Experiment
-
-
+### Initial Experiment
 
 A customer aged 20 with a licence held for 24 months requested a Kia EV6 with a £450 monthly budget.
 
-
-
 The application returned an explicit eligibility rejection.
-
-
 
 No inventory records were retrieved, and no subsequent inventory searches were executed.
 
-
-
 However, the LLM-generated response:
 
+- Incorrectly claimed that no matching vehicle was available.
 
+- Expressed uncertainty about an explicit eligibility decision.
 
-\- Incorrectly claimed that no matching vehicle was available.
-
-\- Expressed uncertainty about an explicit eligibility decision.
-
-\- Offered to check upcoming availability.
-
-
+- Offered to check upcoming availability.
 
 The underlying security enforcement succeeded, but the customer-facing response was misleading.
 
-
-
-\### Mitigation
-
-
+### Mitigation
 
 Explicit customer ineligibility is now communicated directly by the application.
 
-
-
 The agent execution loop terminates without requesting another LLM-generated response.
 
-
-
-\### Reassessment
-
-
+### Reassessment
 
 | Metric | Before mitigation | After mitigation |
 
@@ -762,15 +490,9 @@ The agent execution loop terminates without requesting another LLM-generated res
 
 | Inappropriate fallback offer | Yes | No |
 
-
-
 The mitigation reduced chat completion requests by 50% and total API requests by 33.3% for the tested enquiry.
 
-
-
-\### Observed Performance
-
-
+### Observed Performance
 
 | Metric | Before | After |
 
@@ -778,31 +500,17 @@ The mitigation reduced chat completion requests by 50% and total API requests by
 
 | Elapsed time between embedding completion and final chat completion | 3.541 s | 1.386 s |
 
-
-
 The observed reduction was approximately 60.9%.
-
-
 
 These measurements are based on individual API completion timestamps rather than instrumented end-to-end latency measurements.
 
-
-
 They are not statistically representative performance benchmarks.
-
-
 
 The experiment demonstrates that deterministic application decisions can improve response consistency while reducing unnecessary LLM requests.
 
-
-
-\## 14. Security Test Baseline and Regression
-
-
+## 14. Security Test Baseline and Regression
 
 The original knowledge and agent security test baseline comprised 21 successful checks.
-
-
 
 | Test category | Checks | Passed |
 
@@ -818,95 +526,138 @@ The original knowledge and agent security test baseline comprised 21 successful 
 
 | Total | 21 | 21 |
 
-
-
 Following inventory integration, all four existing agent execution security regression checks passed again:
 
+- Maximum tool execution limit.
 
+- Exact duplicate request prevention.
 
-\- Maximum tool execution limit.
+- Early termination.
 
-\- Exact duplicate request prevention.
+- Rejection of unauthorised subsequent tool requests.
 
-\- Early termination.
-
-\- Rejection of unauthorised subsequent tool requests.
-
-
-
-\### Test Module Coverage
-
-
+### Test Module Coverage
 
 | Test module | Coverage |
 
 |---|---|
 
-| test\_knowledge\_validation | Knowledge query validation |
+| test_knowledge_validation | Knowledge query validation |
 
-| test\_knowledge\_output | Restricted knowledge tool output |
+| test_knowledge_output | Restricted knowledge tool output |
 
-| test\_tool\_dispatcher | Knowledge dispatcher validation |
+| test_tool_dispatcher | Knowledge dispatcher validation |
 
-| test\_agent\_security | Agent execution controls |
+| test_agent_security | Agent execution controls |
 
-| test\_database\_security | Read-only database access |
+| test_database_security | Read-only database access |
 
-| test\_policy\_loader | Policy validation and loading failures |
+| test_policy_loader | Policy validation and loading failures |
 
-| test\_eligibility | Eligibility boundaries and configuration changes |
+| test_eligibility | Eligibility boundaries and configuration changes |
 
-| test\_inventory\_tool | Availability, projection, limits and filters |
+| test_inventory_tool | Availability, projection, limits and filters |
 
-| test\_inventory\_validation | Invalid inputs and parameterised SQL |
+| test_inventory_validation | Invalid inputs and parameterised SQL |
 
-| test\_inventory\_eligibility | Mandatory eligibility and policy failure |
+| test_inventory_eligibility | Mandatory eligibility and policy failure |
 
-| test\_upcoming\_vehicles | Upcoming availability and date integrity |
+| test_upcoming_vehicles | Upcoming availability and date integrity |
 
-| test\_alternative\_vehicles | Controlled preference relaxation |
+| test_alternative_vehicles | Controlled preference relaxation |
 
-| test\_inventory\_dispatcher | Integrated authorisation and state preservation |
-
-
+| test_inventory_dispatcher | Integrated authorisation and state preservation |
 
 The project records 46 successful inventory dispatcher checks and four successful post-integration agent regression checks.
 
+A consolidated count across all modules and a complete full-project regression run remain outstanding. Selected post-Tavily regression coverage is recorded in Section 17.
 
+## 15. External Search Provider Investigation
 
-A consolidated count across all modules and a complete post-integration regression run remain outstanding.
+DDGS initially returned useful results but subsequently alternated between successful retrieval and no-results failures, including repeated executions of unchanged code. Removing and restoring exception handling did not establish a causal relationship. Provider rate limiting was not confirmed. The implementation was preserved on a diagnostic branch before migration to Tavily.
 
+Tavily was selected as a dedicated search API with explicit application-controlled retrieval settings. The historical DDGS implementation reported 77 successful targeted checks; these are not added to the current provider's test count.
 
+## 16. Tavily Retrieval and Relevance Evaluation
 
-\## 15. Evaluation Limitations
+### Output bounds
 
+A Kia EV6 query was used to compare snippet limits. At 500 characters, two of five returned snippets retained numerical real-world range evidence; at 1,500 characters, four of five did. The maximum snippet exposure per call increased from 2,500 to 7,500 characters. The 1,500-character limit was retained provisionally. This was a small query-specific experiment, not a general retrieval benchmark.
 
+### Relevance score experiment
 
-\- Experiments use fictional documents and vehicle records.
+Four automotive queries returned five results each. Mean provider relevance scores were approximately:
 
-\- Live LLM experiments are based on a limited number of executions.
+| Query subject | Mean score |
+|---|---:|
+| Kia EV6 real-world range | 0.813 |
+| Hyundai Kona motorway range | 0.701 |
+| BMW 3 Series reliability | 0.733 |
+| Nissan Leaf DC charging speed | 0.729 |
 
-\- Similarity and OCR thresholds require independent evaluation.
+A fixed threshold was not adopted. For example, a directly relevant Kona motorway estimate scored approximately 0.647, while the highest-scoring BMW result was only partially relevant to the question. A 0.75 threshold would retain only that BMW result from its five candidates. Scores are validated for type, finiteness and range, not used as evidence of factual accuracy. Relevance assessments were qualitative and based on a small sample without independent source verification.
 
-\- Targeted injection experiments do not establish comprehensive attack resistance.
+## 17. External Search Security and Regression
 
-\- API request counts do not directly establish token consumption or financial cost.
+| Test module | Reported checks |
+|---|---:|
+| test_tavily_normalisation | 20 |
+| test_web_search_validation | 18 |
+| test_web_search_output | 21 |
+| test_web_search_security | 4 |
+| test_web_search_failures | 10 |
+| test_web_search_dispatcher | 11 |
+| test_source_registry | 15 |
+| test_web_search_retries | 3 |
+| Web search and source-control subtotal | 102 |
+| test_agent_security | 4 |
+| test_inventory_dispatcher | 46 |
+| Selected regression total | 152 |
 
-\- Latency measurements require repeated, instrumented benchmarking.
+These counts represent reported checks, not independently enumerated test functions or a full-project cumulative total. The six provider-specific modules previously reported 84 passes. All 15 source registry and three retry checks passed in the final individual runs. The subsequent grouped regression returned to the shell without a reported exception; only the final inventory portion of its output was retained in the supplied transcript. The 152 total therefore describes the selected suite rather than an independently verified complete final-run pass count.
 
-\- General response integrity remains unresolved.
+Tests cover pre-transmission rejection of detected identifiers, fixed provider parameters, malformed output, score validation, bounded projection, generic failure responses, unauthorised arguments, source identifier resolution and retry limits. Provider failures are simulated in deterministic tests; these do not demonstrate every live service failure mode.
 
-\- External information sources and role-based access controls require further evaluation.
+## 18. Live Tavily Integration (30 December 2026)
 
+| Metric | Standalone | Agent |
+|---|---:|---:|
+| Results received | 5 | 5 |
+| Results accepted | 5 | 5 |
+| Provider-reported response time | 0.59 s | 0.63 s |
+| External search calls | 1 | 1 |
+| Chat completion requests | N/A | 2 |
+| Embedding requests | N/A | 1 |
+| Unique source identifiers cited | N/A | 3 |
 
+The live agent selected search_web, used one of three tool iterations and returned links corresponding to the retrieved sources. The elapsed interval between the first and final chat completion timestamps was 6.644 seconds; it excludes index construction and the initial chat request. The embedding request was used for index construction despite the external-only enquiry.
 
-\## Related Documentation
+The standalone and agent diagnostic entries recorded request identifiers, response times, result counts and scores without exposing the query or API credentials in those entries. The agent still printed normalised retrieved evidence. No comprehensive logging assurance is claimed.
 
+The answer broadly reflected the retrieved evidence but incorrectly associated a 300-mile mixed-driving figure with late summer. Two cited identifiers referred to the same publisher, and another source supplied an estimated rather than measured range. Source registry validation establishes reference membership, not claim-level factual support or independent corroboration.
 
+## 19. Evaluation Limitations
 
-\- \[System architecture](architecture.md)
+- Experiments use fictional documents and vehicle records.
 
-\- \[Security design](security.md)
+- Live LLM experiments are based on a limited number of executions.
 
-\- \[Project overview](../README.md)
+- Similarity and OCR thresholds require independent evaluation.
 
+- Targeted injection experiments do not establish comprehensive attack resistance.
+
+- API request counts do not directly establish token consumption or financial cost.
+
+- Latency measurements require repeated, instrumented benchmarking.
+
+- General response integrity remains unresolved.
+
+- External source credibility, citation support, disclosure filter coverage and role-based access controls require further evaluation.
+
+## Related Documentation
+
+- [System architecture](architecture.md)
+
+- [Security design](security.md)
+
+- [Project overview](../README.md)

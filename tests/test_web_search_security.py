@@ -13,7 +13,7 @@ def test_sensitive_data_blocked():
 
     for query in queries:
 
-        with patch("tools.web_search_tool.DDGS") as mock_client:
+        with patch("tools.web_search_tool.TavilyClient") as mock_client:
 
             try:
                 search_web(query)
@@ -28,23 +28,29 @@ def test_sensitive_data_blocked():
 
 def test_valid_external_request():
 
-    with patch("tools.web_search_tool.DDGS") as mock_client:
+    with patch("tools.web_search_tool.TavilyClient") as mock_client, \
+         patch("tools.web_search_tool.os.getenv", return_value="test-api-key"):
 
-        search_client = mock_client.return_value.__enter__.return_value
-        search_client.text.return_value = []
+        search_client = mock_client.return_value
+        search_client.search.return_value = {"results": []}
 
         result = search_web("  Kia EV6 driving range  ")
 
-        mock_client.assert_called_once_with(timeout=10)
+        mock_client.assert_called_once_with(api_key="test-api-key")
 
-        search_client.text.assert_called_once_with(
-            "Kia EV6 driving range",
-            region="uk-en",
+        search_client.search.assert_called_once_with(
+            query="Kia EV6 driving range",
+            search_depth="basic",
             max_results=5,
-            backend="duckduckgo"
+            include_answer=False,
+            include_raw_content=False,
+            timeout=10
         )
 
-        assert result == {"results": []}
+        assert result == {
+            "status": "retryable_failure",
+            "reason": "No usable search results. Reformulate the query before retrying."
+        }
 
         print("PASS: Valid query transmitted with approved parameters.")
 

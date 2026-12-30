@@ -59,7 +59,7 @@ def test_output_limits():
     result = {
         **VALID_RESULT,
         "title": "a" * 300,
-        "body": "b" * 700,
+        "body": "b" * 1700,
         "unexpected_field": "Unnecessary data"
     }
 
@@ -68,7 +68,7 @@ def test_output_limits():
     assert len(validated["title"]) == 200
     print("PASS: Title length restricted.")
 
-    assert len(validated["body"]) == 500
+    assert len(validated["body"]) == 1500
     print("PASS: Snippet length restricted.")
 
     assert set(validated.keys()) == {"title", "href", "body"}

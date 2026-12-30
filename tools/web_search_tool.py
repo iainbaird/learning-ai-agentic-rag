@@ -1,17 +1,30 @@
 import re
-from ddgs import DDGS
+import math
 from urllib.parse import urlsplit
 import logging
-from ddgs.exceptions import DDGSException
 
-logging.getLogger("primp").setLevel(logging.WARNING)
+import os
+from dotenv import load_dotenv
+from tavily import TavilyClient
+from tavily.errors import (
+    BadRequestError,
+    ForbiddenError,
+    InvalidAPIKeyError,
+    MissingAPIKeyError,
+    UsageLimitExceededError,
+    TimeoutError as TavilyTimeoutError
+)
+
+from requests.exceptions import ConnectionError, HTTPError
+
+
 
 MAX_QUERY_LENGTH = 500
 MAX_RESULTS = 5
 SEARCH_TIMEOUT = 10
 MAX_TITLE_LENGTH = 200
 MAX_URL_LENGTH = 2048
-MAX_SNIPPET_LENGTH = 500
+MAX_SNIPPET_LENGTH = 1500
 
 SENSITIVE_PATTERNS = {
     "email address": r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b",
@@ -54,6 +67,7 @@ def validate_search_results(results: list) -> list:
 
         if not isinstance(result, dict):
             continue
+        
 
         title = result.get("title")
         href = result.get("href")
@@ -103,34 +117,122 @@ def validate_search_results(results: list) -> list:
 
     return validated_results
 
+def normalise_tavily_results(response: dict) -> list:
+
+    if not isinstance(response, dict):
+        raise ValueError("Invalid Tavily response structure.")
+
+    results = response.get("results")
+
+    if not isinstance(results, list):
+        raise ValueError("Invalid Tavily results structure.")
+
+    normalised_results = []
+
+    for result in results:
+
+        if not isinstance(result, dict):
+            continue
+
+        score = result.get("score")
+
+        if type(score) not in (int, float):
+            continue
+
+        if not 0 <= score <= 1 or not math.isfinite(score):
+            continue
+
+        normalised_results.append({
+            "title": result.get("title"),
+            "href": result.get("url"),
+            "body": result.get("content")
+        })
+
+    return validate_search_results(normalised_results)
+
+def log_search_metadata(response: dict, accepted_count: int):
+
+    request_id = response.get("request_id")
+    response_time = response.get("response_time")
+
+    if not isinstance(request_id, str) or not re.fullmatch(
+        r"[a-fA-F0-9-]{36}", request_id
+    ):
+        request_id = "Unavailable"
+
+    if (
+        type(response_time) not in (int, float)
+        or not math.isfinite(response_time)
+        or response_time < 0
+    ):
+        response_time = "Unavailable"
+
+    scores = []
+
+    for result in response["results"]:
+
+        if not isinstance(result, dict):
+            continue
+
+        score = result.get("score")
+
+        if type(score) in (int, float) and 0 <= score <= 1:
+            scores.append(round(score, 4))
+
+    logging.getLogger(__name__).info(
+        "Tavily request_id=%s response_time=%s "
+        "received=%d accepted=%d scores=%s",
+        request_id,
+        response_time,
+        len(response["results"]),
+        accepted_count,
+        scores[:MAX_RESULTS]
+    )
 
 def search_web(query: str) -> dict:
 
     query = validate_search_query(query)
 
+    load_dotenv()
+    api_key = os.getenv("TAVILY_API_KEY")
+
+    if not api_key:
+        raise ValueError("Tavily API key is not configured.")
+
     try:
-        with DDGS(timeout=SEARCH_TIMEOUT) as client:
-            results = client.text(
-                query,
-                region="uk-en",
-                max_results=MAX_RESULTS,
-                backend="duckduckgo"
-            )
+        client = TavilyClient(api_key=api_key)
 
-    except DDGSException as error:
+        response = client.search(
+            query=query,
+            search_depth="basic",
+            max_results=MAX_RESULTS,
+            include_answer=False,
+            include_raw_content=False,
+            timeout=SEARCH_TIMEOUT
+        )
 
-        if str(error).strip() == "No results found.":
-            return {
-                "status": "retryable_failure",
-                "reason": (
-                    "External search returned no results. "
-                    "Reformulate the query before retrying."
-                )
-            }
-
+    except (
+        BadRequestError,
+        ForbiddenError,
+        InvalidAPIKeyError,
+        MissingAPIKeyError,
+        UsageLimitExceededError,
+        TavilyTimeoutError,
+        ConnectionError,
+        HTTPError
+    ):
         return {
             "status": "service_failure",
             "reason": "External search is currently unavailable."
         }
 
-    return {"results": validate_search_results(results)}
+    results = normalise_tavily_results(response)
+    log_search_metadata(response, len(results))
+
+    if not results:
+        return {
+            "status": "retryable_failure",
+            "reason": "No usable search results. Reformulate the query before retrying."
+        }
+
+    return {"results": results}

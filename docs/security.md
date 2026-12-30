@@ -1,26 +1,14 @@
-\# Security Design
+# Security Design
 
-
-
-\## Security Objectives
-
-
+## Security Objectives
 
 The project investigates security at the trust boundary between an LLM and an application-controlled agentic AI system.
 
-
-
 LLM-generated requests are treated as untrusted input. The LLM may select and request tools, but the application determines whether their execution is permitted.
-
-
 
 Prompt-based instructions supplement application controls but are not considered reliable security enforcement mechanisms.
 
-
-
-\## Core Security Principles
-
-
+## Core Security Principles
 
 | Principle | Implementation |
 
@@ -34,15 +22,9 @@ Prompt-based instructions supplement application controls but are not considered
 
 | Authorisation | Tool allowlisting, sequential execution permissions and deterministic eligibility enforcement |
 
-
-
 Semantic validation of general LLM-generated responses remains outstanding.
 
-
-
-\## Threats and Security Controls
-
-
+## Threats and Security Controls
 
 | Threat | Implemented control |
 
@@ -89,380 +71,265 @@ Semantic validation of general LLM-generated responses remains outstanding.
 | Customer attribute manipulation | Application-controlled eligibility attributes |
 
 | Eligibility rejection misinterpretation | Deterministic application response |
-
-
+| External disclosure of detected identifiers | Query inspection before provider invocation |
+| Excessive external retrieval | Fixed provider configuration and bounded normalised output |
+| Fabricated source links | Per-enquiry source registry and reference checks |
+| Repeated provider failure | Application-controlled retry permissions |
 
 These controls address specific tested behaviours and do not establish comprehensive system security.
 
+## Knowledge Retrieval Security
 
-
-\## Knowledge Retrieval Security
-
-
-
-\### Document Ingestion
-
-
+### Document Ingestion
 
 Document ingestion is restricted to the designated data directory and explicitly permitted file formats.
 
-
-
 PDF extraction uses a configured parser rather than relying on generic file ingestion.
-
-
 
 Image extraction is performed locally using Tesseract OCR. Detected financial values below the configured confidence threshold cause document rejection.
 
-
-
 Successful parsing and high OCR confidence do not establish document authenticity or integrity.
 
-
-
-\### Data Minimisation
-
-
+### Data Minimisation
 
 Document chunking reduces the amount of information retrieved for individual queries.
 
-
-
 Semantic similarity filtering rejects low-relevance retrieval candidates before they are forwarded to the LLM.
-
-
 
 Absolute file paths are excluded from embedding and LLM metadata.
 
-
-
 The knowledge tool exposes source filenames and retrieved text rather than complete internal document objects.
-
-
 
 Semantic similarity does not establish answerability, data integrity or authorisation.
 
-
-
-\### External Data Exposure
-
-
+### External Data Exposure
 
 Local PDF and OCR processing reduces the need to transmit original documents to external services.
 
-
-
 However, extracted knowledge base content is transmitted to the external embedding service during index construction.
-
-
 
 Accepted retrieval results are subsequently transmitted to the LLM for response generation.
 
-
-
 Only fictional, non-sensitive information is used within the current prototype.
 
+## Inventory Security
 
-
-\## Inventory Security
-
-
-
-\### Controlled Database Access
-
-
+### Controlled Database Access
 
 The LLM cannot generate or execute arbitrary SQL.
 
-
-
 Application code constructs query conditions using predefined operations and parameterised values.
-
-
 
 Search parameters are validated before database access.
 
-
-
 The database connection is opened in read-only mode. Queries explicitly select permitted vehicle fields and enforce result limits.
-
-
 
 The inventory database contains no customer records.
 
-
-
 Read-only SQLite access is a connection-level control and does not prevent other processes from modifying the database.
 
-
-
-\### Eligibility Enforcement
-
-
+### Eligibility Enforcement
 
 Eligibility decisions are made by application code using a validated structured policy.
 
-
-
 Mandatory eligibility conditions take precedence over customer vehicle preferences and budget constraints.
-
-
 
 The application supplies age and licence duration independently of LLM-generated tool arguments.
 
-
-
 Personalised retrieval fails closed when customer attributes or policy configuration are invalid.
-
-
 
 General customer ineligibility prevents inventory database access.
 
-
-
 The implemented policy covers age, licence duration and age-related vehicle restrictions. It does not establish complete customer eligibility.
 
-
-
-\### Sequential Authorisation
-
-
+### Sequential Authorisation
 
 The application controls the permitted inventory search sequence:
 
+1. Current availability.
 
+2. Upcoming availability.
 
-1\. Current availability.
-
-2\. Upcoming availability.
-
-3\. Alternative availability.
-
-
+3. Alternative availability.
 
 Upcoming retrieval requires a completed current search with no matches.
 
-
-
 Alternative retrieval requires completed current and upcoming searches with no matches, together with an original manufacturer or model preference.
-
-
 
 Explicit customer ineligibility, execution failure or matching results prevent progression to subsequent search stages.
 
-
-
 Upcoming and alternative authorisations are consumed before their respective functions execute.
 
-
-
-\### Search State Integrity
-
-
+### Search State Integrity
 
 Original search criteria and customer eligibility attributes are retained within application-controlled enquiry state.
 
-
-
 Upcoming and alternative tools accept no search arguments from the LLM.
-
-
 
 Alternative retrieval relaxes manufacturer and model preferences only.
 
-
-
 Budget, fuel type, vehicle category and eligibility restrictions remain enforced.
-
-
 
 Repeated initial inventory searches are rejected within the same enquiry, preventing the LLM from resetting search state and replacing the original constraints.
 
-
-
 The application reuses the original customer attributes during subsequent searches, even when different or incomplete attributes are supplied to the dispatcher.
 
-
-
-\### Deterministic Eligibility Rejection
-
-
+### Deterministic Eligibility Rejection
 
 An explicit eligibility rejection is communicated directly by the application.
 
-
-
 The agent execution loop terminates without requesting an additional LLM-generated response.
-
-
 
 This prevents the LLM from misinterpreting customer ineligibility as vehicle unavailability or suggesting unauthorised subsequent searches.
 
-
-
-\## Agent Execution Security
-
-
+## Agent Execution Security
 
 The application enforces:
 
+- Explicit tool allowlisting.
 
+- JSON argument validation.
 
-\- Explicit tool allowlisting.
+- Rejection of unexpected tool parameters.
 
-\- JSON argument validation.
+- Maximum knowledge query length of 1,000 characters.
 
-\- Rejection of unexpected tool parameters.
+- Maximum of three tool executions per enquiry.
 
-\- Maximum knowledge query length of 1,000 characters.
+- One tool request per execution round.
 
-\- Maximum of three tool executions per enquiry.
+- Exact duplicate tool request detection.
 
-\- One tool request per execution round.
+- Removal of tool access when the execution limit is reached.
 
-\- Exact duplicate tool request detection.
+- Early termination when the LLM returns a final response.
 
-\- Removal of tool access when the execution limit is reached.
+- Fail-closed rejection of unauthorised tool requests.
 
-\- Early termination when the LLM returns a final response.
-
-\- Fail-closed rejection of unauthorised tool requests.
-
-\- Immediate termination following explicit eligibility rejection.
-
-
+- Immediate termination following explicit eligibility rejection.
 
 These controls operate independently of prompt instructions.
 
+## External Web Search Security
 
+### External trust boundary and disclosure
 
-\## Known Limitations
+Tavily replaces DDGS as the external search provider. The application validates the query before constructing the provider client. Queries must be non-empty strings of at most 500 characters. Targeted regular expressions reject potential email addresses, telephone numbers and UK postcodes. Rejected requests return a generic reason; reformulation is permitted within the global three-call budget and is independently validated.
 
+The search tool is intended for automotive information but does not enforce a topic allowlist in this prototype. Production use requires an acceptable-use policy and corresponding enforcement. The disclosure filters are not comprehensive DLP: names, addresses, obfuscated identifiers and contextual secrets may evade detection. The original enquiry and tool arguments may already have been transmitted to OpenAI. The controls specifically restrict disclosure to the search provider. Future charging searches may legitimately require a postcode; disclosure policy must be tool-specific.
 
+### Provider configuration and output validation
 
-\### Identity and Authorisation
+The application fixes basic search depth, five results, a ten-second SDK timeout, and disables generated answers and raw content. The LLM cannot override these settings. The API key is obtained from the environment, not tool arguments. The timeout is not a guaranteed end-to-end deadline.
 
+Provider responses must contain a results list. Invalid individual records are discarded. Relevance scores must be finite numeric values between zero and one; no fixed relevance threshold is applied. The normalised output contains only title, href and body. Titles are bounded to 200 characters, URLs to 2,048 characters and snippets to 1,500 characters. URLs must use HTTP(S), contain a hostname and no embedded credentials or whitespace. These checks do not establish URL safety or source credibility.
 
+### Source attribution and untrusted content
 
-\- Customer eligibility attributes are self-reported and not independently verified.
+A per-enquiry source registry retains URLs and assigns identifiers such as S1. Structured URL fields are removed from the evidence forwarded to the LLM. The application resolves recognised references into original URLs and rejects unknown identifiers and detected direct URLs. Titles and snippets may still contain URLs. The URL detection and Markdown handling are not comprehensive; citation coverage, factual support and independent corroboration are not enforced.
 
-\- Residency, identity and credit assessment are outside the implemented eligibility scope.
+Prompt instructions treat retrieved content as evidence rather than commands and give internal policy precedence. These instructions do not establish resistance to indirect prompt injection.
 
-\- User-specific role-based and record-level access controls remain outstanding.
+### Failure handling and logging
 
-\- Initial search criteria extracted by the LLM are not independently validated against the original customer enquiry.
+Empty usable results permit reformulation. Recognised provider, authentication, quota and connection failures produce a generic service-failure response and disable further external searches for that enquiry. Malformed response structures fail closed. Rejected requests and retries consume the existing execution budget.
 
+Operational metadata logging records a format-checked request identifier, provider-reported response time, received and accepted counts, and up to five valid relevance scores. Scores describe received records, not necessarily accepted records. The metadata entry omits queries, credentials, URLs and snippets. The agent redacts external search arguments, but its wider diagnostic output still includes retrieved evidence. No persistent audit store or comprehensive log sanitisation is implemented.
 
+## Known Limitations
 
-\### Data Integrity and Exposure
+### Identity and Authorisation
 
+- Customer eligibility attributes are self-reported and not independently verified.
 
+- Residency, identity and credit assessment are outside the implemented eligibility scope.
 
-\- Cloud-based embedding generation transmits extracted knowledge base content to an external service.
+- User-specific role-based and record-level access controls remain outstanding.
 
-\- Similarity thresholds require broader independent evaluation.
+- Initial search criteria extracted by the LLM are not independently validated against the original customer enquiry.
 
-\- Retrieved chunks may contain irrelevant or unnecessary information.
+### Data Integrity and Exposure
 
-\- OCR confidence does not guarantee financial data integrity.
+- Cloud-based embedding generation transmits extracted knowledge base content to an external service.
 
-\- High-confidence OCR errors and undetected currency symbols remain possible.
+- Similarity thresholds require broader independent evaluation.
 
-\- Policy configuration validation does not establish authenticity or prevent unauthorised modification.
+- Retrieved chunks may contain irrelevant or unnecessary information.
 
-\- Structured eligibility policy and explanatory documents are not automatically synchronised.
+- OCR confidence does not guarantee financial data integrity.
 
-\- SQLite read-only connections do not provide operating-system isolation.
+- High-confidence OCR errors and undetected currency symbols remain possible.
 
-\- Inventory validation limits and targeted injection tests require broader evaluation.
+- Policy configuration validation does not establish authenticity or prevent unauthorised modification.
 
+- Structured eligibility policy and explanatory documents are not automatically synchronised.
 
+- SQLite read-only connections do not provide operating-system isolation.
 
-\### Agent Behaviour and Response Integrity
+- Inventory validation limits and targeted injection tests require broader evaluation.
 
+### Agent Behaviour and Response Integrity
 
+- Exact duplicate detection does not identify semantically equivalent searches.
 
-\- Exact duplicate detection does not identify semantically equivalent searches.
+- General LLM-generated responses may omit policy conditions or introduce unsupported information.
 
-\- General LLM-generated responses may omit policy conditions or introduce unsupported information.
+- Filtered inventory results do not explain individual vehicle exclusions.
 
-\- Filtered inventory results do not explain individual vehicle exclusions.
+- The three-tool execution limit may restrict combined inventory and policy enquiries.
 
-\- The three-tool execution limit may restrict combined inventory and policy enquiries.
+- Multiple distinct inventory searches require separate enquiries.
 
-\- Multiple distinct inventory searches require separate enquiries.
+- Budget flexibility requires a new enquiry rather than autonomous relaxation.
 
-\- Budget flexibility requires a new enquiry rather than autonomous relaxation.
+- Prompt injection and knowledge base poisoning require further adversarial testing.
 
-\- Prompt injection and knowledge base poisoning require further adversarial testing.
+### Operational Security
 
+- Vector indexes are rebuilt during each agent demonstration, including inventory-only enquiries.
 
+- Diagnostic output includes retrieved evidence and requires appropriate production logging controls.
 
-\### Operational Security
+- Controlled exception handling and security event monitoring remain under development.
 
+- Dependency auditing and clean-environment reproducibility require further evaluation.
 
-
-\- Vector indexes are rebuilt during each agent demonstration, including inventory-only enquiries.
-
-\- Diagnostic output includes retrieved evidence and requires appropriate production logging controls.
-
-\- Controlled exception handling and security event monitoring remain under development.
-
-\- Dependency auditing and clean-environment reproducibility require further evaluation.
-
-
-
-\## Planned Security Evaluation
-
-
+## Planned Security Evaluation
 
 Future development will investigate:
 
+- Direct and indirect prompt injection.
 
+- Invisible or concealed PDF content.
 
-\- Direct and indirect prompt injection.
+- Malicious image text.
 
-\- Invisible or concealed PDF content.
+- Knowledge base poisoning.
 
-\- Malicious image text.
+- Conflicting policy information.
 
-\- Knowledge base poisoning.
+- External information source trust.
 
-\- Conflicting policy information.
+- Unauthorised data disclosure.
 
-\- External information source trust.
+- Role-based tool access.
 
-\- Unauthorised data disclosure.
+- Security event monitoring and observability.
 
-\- Role-based tool access.
+- Response integrity validation.
 
-\- Security event monitoring and observability.
+- Mitigation effectiveness and associated performance costs.
 
-\- Response integrity validation.
-
-\- Mitigation effectiveness and associated performance costs.
-
-
-
-\## Security Position
-
-
+## Security Position
 
 The project is an educational and research-oriented prototype.
 
-
-
 Successful deterministic tests and live experiments establish the observed behaviour of individual controls under tested conditions. They do not establish that the overall system is secure against all adversarial inputs or suitable for production deployment.
 
+## Related Documentation
 
+- [System architecture](architecture.md)
 
-\## Related Documentation
+- [Experimental evaluation](evaluation.md)
 
-
-
-\- \[System architecture](architecture.md)
-
-\- \[Experimental evaluation](evaluation.md)
-
-\- \[Project overview](../README.md)
-
+- [Project overview](../README.md)

@@ -6,7 +6,10 @@ from tools.tool_dispatcher import dispatch_tool
 
 def test_valid_request():
 
-    expected = {"results": []}
+    expected = {
+        "status": "retryable_failure",
+        "reason": "No usable search results. Reformulate the query before retrying."
+    }
 
     with patch(
         "tools.tool_dispatcher.search_web",
@@ -38,7 +41,7 @@ def test_sensitive_queries():
 
     for query in queries:
 
-        with patch("tools.web_search_tool.DDGS") as mock_client:
+        with patch("tools.web_search_tool.TavilyClient") as mock_client:
 
             result = dispatch_tool(
                 None,
@@ -59,9 +62,10 @@ def test_unauthorised_parameters():
     cases = [
         {},
         {"query": "Kia EV6", "max_results": 100},
-        {"query": "Kia EV6", "backend": "google"},
+        {"query": "Kia EV6", "search_depth": "advanced"},
         {"query": "Kia EV6", "timeout": 60},
-        {"query": "Kia EV6", "region": "us-en"}
+        {"query": "Kia EV6", "include_raw_content": True},
+        {"query": "Kia EV6", "include_answer": True}
     ]
 
     for parameters in cases:
