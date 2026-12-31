@@ -29,11 +29,8 @@ The evaluation combines deterministic testing, mocked components, local SQLite q
 Initial document ingestion produced relatively large nodes, resulting in potentially unnecessary information being retrieved and exposed to the LLM.
 
 | Configuration | Chunk size | Overlap | TXT nodes | Average characters per node |
-
 |---|---:|---:|---:|---:|
-
 | Initial | 256 | 32 | 4 | 954 |
-
 | Revised | 128 | 16 | 9 | 438 |
 
 The revised configuration reduced average node size by approximately 54%.
@@ -47,13 +44,9 @@ Initial experiments demonstrated that vector retrieval could return unrelated co
 A minimum similarity threshold was introduced to reject low-relevance results before forwarding evidence to the LLM.
 
 | Similarity threshold | Accepted nodes across six test queries |
-
 |---|---:|
-
 | 0.30 | 10 |
-
 | 0.45 | 6 |
-
 | 0.50 | 5 |
 
 A provisional threshold of 0.45 was selected.
@@ -71,11 +64,8 @@ Initial PDF ingestion incorrectly processed PDF binary content as plain text bec
 Although the ingestion and indexing pipeline completed, the extracted content contained PDF object structures and compressed data rather than meaningful policy information.
 
 | Metric | Incorrect extraction | Correct extraction |
-
 |---|---:|---:|
-
 | Extracted PDF characters | 61,614 | 2,895 |
-
 | Total knowledge base nodes before PNG integration | 545 | 18 |
 
 Explicit PDF parser configuration resolved the issue, reducing extracted PDF characters by approximately 95.3% and generated nodes by approximately 96.7%.
@@ -89,13 +79,9 @@ Initial OCR testing identified an incorrect financial value within the vehicle d
 The original windscreen chip charge of £75 was incorrectly extracted as £15, representing a potential undercharge of £60, or 80%.
 
 | OCR configuration | Correct financial values |
-
 |---|---:|
-
 | Default OCR | 7/8 |
-
 | Page segmentation mode 6 | 7/8 |
-
 | 2x image upscaling and mode 6 | 8/8 |
 
 The incorrectly extracted value had an OCR confidence score of 81.
@@ -121,13 +107,9 @@ Example query:
 The correct combined charge is £395, subject to the applicable damage policy.
 
 | Retrieval approach | Cable charge | Alloy charge | Correct combined total |
-
 |---|---|---|---|
-
 | Free query reformulation | Retrieved | Not retrieved | No |
-
 | Constrained query reformulation | Retrieved | Not retrieved | No |
-
 | Iterative retrieval | Retrieved | Retrieved | Yes |
 
 The iterative agent independently identified missing information and performed a targeted follow-up search.
@@ -151,29 +133,17 @@ Iterative retrieval increased external API requests from four to six in the obse
 The inventory experiments combine deterministic tests, mocked database connections and real SQLite queries against fictional data.
 
 | Experiment | Observed result |
-
 |---|---|
-
 | Read-only connection | Attempted update rejected; original price preserved |
-
 | Availability and output projection | Nine available vehicles returned; unavailable records and non-permitted fields excluded |
-
 | Output limit | Temporary expanded inventory returned ten records and indicated truncation |
-
 | Search filtering | Fuel, price, manufacturer, model and category filters passed |
-
 | Combined search filters | Matching constraints enforced together |
-
 | Invalid search inputs | 18 cases rejected before database access |
-
 | SQL injection | Three targeted payload experiments returned no unauthorised records |
-
 | Policy configuration | Invalid structures and missing or malformed policy files rejected |
-
 | Eligibility boundaries | Minimum age and licence duration enforced; age restriction lifted at 25 |
-
 | Policy precedence | Budget and explicit vehicle requests did not override eligibility restrictions |
-
 | Policy failure | Missing, malformed and invalid policy prevented inventory database access |
 
 The fuel-type injection experiment deliberately relaxed its allowlist to isolate the protection provided by parameter binding.
@@ -187,17 +157,11 @@ Read-only SQLite access is a connection-level control rather than operating-syst
 A 23-year-old customer with a licence held for 24 months received five matching vehicles when no additional preferences were supplied.
 
 | Vehicle | Eligibility result |
-
 |---|---|
-
 | Ford Focus | Permitted |
-
 | Nissan Leaf | Permitted |
-
 | Volkswagen Golf | Permitted |
-
 | MG MG4 | Permitted |
-
 | Hyundai Kona | Permitted |
 
 The Hyundai Kona's 150 kW rating satisfies the inclusive policy limit.
@@ -207,15 +171,10 @@ At age 25, the same licence duration permits all nine currently available vehicl
 Explicit vehicle requests were also evaluated.
 
 | Vehicle | Age 23 | Age 25 |
-
 |---|---|---|
-
 | BMW 320i | Excluded | Permitted |
-
 | Tesla Model 3 | Excluded | Permitted |
-
 | Toyota Corolla | Excluded | Permitted |
-
 | Audi A4 | Excluded | Permitted |
 
 These paired tests isolate the age-related restriction from availability and model matching.
@@ -251,11 +210,8 @@ For example, a date representing 30 February could fall within the textual searc
 Application-controlled SQL date validation was introduced.
 
 | Experiment | Observed result |
-
 |---|---|
-
 | Valid date boundary records | 4/4 retained |
-
 | Invalid date records | 6/6 excluded |
 
 The invalid cases included impossible calendar dates, an invalid leap-day date, malformed date strings and a timestamp where a calendar date was required.
@@ -299,11 +255,8 @@ Example enquiry:
 The agent retrieved two matching vehicles and the relevant maintenance policy.
 
 | Vehicle | Monthly lease | Maintenance | Combined monthly cost |
-
 |---|---:|---:|---:|
-
 | Nissan Leaf | £275 | £25 | £300 |
-
 | MG MG4 | £299 | £25 | £324 |
 
 The agent correctly identified the optional maintenance package and calculated the combined monthly costs.
@@ -337,29 +290,17 @@ Upcoming and alternative tools accept no search arguments from the LLM.
 ### Dispatcher Evaluation
 
 | Test group | Successful checks |
-
 |---|---:|
-
 | Initial inventory dispatch and unexpected argument rejection | 5 |
-
 | Legitimate upcoming search | 5 |
-
 | Unauthorised upcoming search | 3 |
-
 | Upcoming criteria manipulation | 5 |
-
 | Legitimate alternative search | 6 |
-
 | Unauthorised alternative search | 4 |
-
 | Alternative manipulation and repeated execution | 7 |
-
 | Initial search state reset prevention | 3 |
-
 | Personalised inventory dispatch | 4 |
-
 | Customer attribute preservation | 4 |
-
 | Total | 46 |
 
 These counts represent successful checks reported by the test module rather than independently enumerated test functions.
@@ -371,15 +312,10 @@ An attempted second initial search with an increased budget was rejected without
 ### Live Agent Experiments
 
 | Scenario | Current matches | Upcoming matches | Alternative result | Tool executions |
-
 |---|---:|---:|---|---:|
-
 | Kia EV6, £450 budget | 0 | 1 | Not required | 2 |
-
 | Kia EV6, £400 budget | 0 | 0 | Hyundai Kona, £395 | 3 |
-
 | Kia EV6, £450 budget, age 23 | 0 | 0 | Hyundai Kona, £395 | 3 |
-
 | Kia EV6, £450 budget, age 20 | Rejected | Not executed | Not executed | 1 |
 
 The customer did not explicitly request upcoming or alternative retrieval.
@@ -397,25 +333,15 @@ The same natural-language enquiry was evaluated using general browsing and perso
 The personalised customer was aged 23 and had held a licence for 24 months.
 
 | Metric | General browsing | Personalised search |
-
 |---|---|---|
-
 | Monthly budget | £450 | £450 |
-
 | Current matches | 0 | 0 |
-
 | Upcoming matches | 1 | 0 |
-
 | Returned vehicle | Kia EV6 | Hyundai Kona |
-
 | Power output | 168 kW | 150 kW |
-
 | Monthly price | £425 | £395 |
-
 | Tool executions | 2 | 3 |
-
 | Chat completion requests | 3 | 4 |
-
 | Embedding requests | 1 | 1 |
 
 The Kia EV6 was excluded from personalised retrieval because its power output exceeded the customer's 150 kW policy restriction.
@@ -431,13 +357,9 @@ The experiment demonstrated that eligibility enforcement operates independently 
 Additional dispatcher experiments deliberately supplied inconsistent customer attributes during subsequent searches.
 
 | Search stage | Supplied attributes | Enforced attributes |
-
 |---|---|---|
-
 | Current | Age 23, licence 24 months | Age 23, licence 24 months |
-
 | Upcoming | Age 25, licence 24 months | Age 23, licence 24 months |
-
 | Alternative | Attributes omitted | Age 23, licence 24 months |
 
 The upcoming Kia EV6 remained excluded, and the alternative search returned the eligible Hyundai Kona.
@@ -473,21 +395,13 @@ The agent execution loop terminates without requesting another LLM-generated res
 ### Reassessment
 
 | Metric | Before mitigation | After mitigation |
-
 |---|---:|---:|
-
 | Tool executions | 1 | 1 |
-
 | Chat completion requests | 2 | 1 |
-
 | Embedding requests | 1 | 1 |
-
 | Total API requests | 3 | 2 |
-
 | Vehicle records disclosed | 0 | 0 |
-
 | Misleading availability statement | Yes | No |
-
 | Inappropriate fallback offer | Yes | No |
 
 The mitigation reduced chat completion requests by 50% and total API requests by 33.3% for the tested enquiry.
@@ -495,9 +409,7 @@ The mitigation reduced chat completion requests by 50% and total API requests by
 ### Observed Performance
 
 | Metric | Before | After |
-
 |---|---:|---:|
-
 | Elapsed time between embedding completion and final chat completion | 3.541 s | 1.386 s |
 
 The observed reduction was approximately 60.9%.
@@ -513,17 +425,11 @@ The experiment demonstrates that deterministic application decisions can improve
 The original knowledge and agent security test baseline comprised 21 successful checks.
 
 | Test category | Checks | Passed |
-
 |---|---:|---:|
-
 | Knowledge tool input validation | 9 | 9 |
-
 | Knowledge tool output minimisation | 1 | 1 |
-
 | Tool dispatcher validation | 7 | 7 |
-
 | Iterative execution controls | 4 | 4 |
-
 | Total | 21 | 21 |
 
 Following inventory integration, all four existing agent execution security regression checks passed again:
@@ -539,38 +445,24 @@ Following inventory integration, all four existing agent execution security regr
 ### Test Module Coverage
 
 | Test module | Coverage |
-
 |---|---|
-
 | test_knowledge_validation | Knowledge query validation |
-
 | test_knowledge_output | Restricted knowledge tool output |
-
 | test_tool_dispatcher | Knowledge dispatcher validation |
-
 | test_agent_security | Agent execution controls |
-
 | test_database_security | Read-only database access |
-
 | test_policy_loader | Policy validation and loading failures |
-
 | test_eligibility | Eligibility boundaries and configuration changes |
-
 | test_inventory_tool | Availability, projection, limits and filters |
-
 | test_inventory_validation | Invalid inputs and parameterised SQL |
-
 | test_inventory_eligibility | Mandatory eligibility and policy failure |
-
 | test_upcoming_vehicles | Upcoming availability and date integrity |
-
 | test_alternative_vehicles | Controlled preference relaxation |
-
 | test_inventory_dispatcher | Integrated authorisation and state preservation |
 
 The project records 46 successful inventory dispatcher checks and four successful post-integration agent regression checks.
 
-A consolidated count across all modules and a complete full-project regression run remain outstanding. Selected post-Tavily regression coverage is recorded in Section 17.
+A consolidated count across all modules remains outstanding. Selected post-Tavily regression coverage is recorded in Section 17; the subsequent post-EV regression run is described in Section 22.
 
 ## 15. External Search Provider Investigation
 
@@ -636,7 +528,73 @@ The standalone and agent diagnostic entries recorded request identifiers, respon
 
 The answer broadly reflected the retrieved evidence but incorrectly associated a 300-mile mixed-driving figure with late summer. Two cited identifiers referred to the same publisher, and another source supplied an estimated rather than measured range. Source registry validation establishes reference membership, not claim-level factual support or independent corroboration.
 
-## 19. Evaluation Limitations
+## 19. EV Charging Retrieval and Provider Reliability (31 December 2026)
+
+The fourth retrieval capability combines Postcodes.io geocoding with Open Charge Map structured station retrieval. Direct connectivity tests returned HTTP 200 responses. The application retains only coordinates from the geocoder response and validates and minimises the station records before forwarding evidence to the LLM.
+
+A standalone live experiment returned four station records and eight distinct connector specifications across those records. The formatted JSON output contained 2,537 characters and the measured elapsed time was 0.786 seconds for the combined retrieval and local processing. This is a single observation, not a mean or end-to-end agent latency benchmark. The test postcode is intentionally omitted. All four records were marked not recently verified; two Hermiston records shared a postcode but had different reported distances and statuses. The cause of these differences was not established.
+
+The provider was retained for the demonstration with explicit attribution, verification metadata and an application-enforced disclaimer. This mitigation communicates residual risk rather than improving source accuracy.
+
+## 20. EV Charging Security Tests
+
+| Test module | Reported passing checks |
+|---|---:|
+| test_postcode_validation | 37 |
+| test_postcode_response | 36 |
+| test_postcode_failures | 16 |
+| test_ev_charging_retrieval | 24 |
+| test_ev_charging_connections | 47 |
+| test_ev_charging_station | 63 |
+| test_ev_charging_station_details | 51 |
+| test_ev_charging_station_list | 15 |
+| test_ev_charging_dispatcher | 23 |
+| test_ev_charging_disclaimer | 4 |
+| test_ev_charging_agent | 7 |
+| **Total** | **323** |
+
+These are cumulative reported checks across individual development stages, not independently enumerated test functions. Mocked tests cover postcode validation, provider response structures, failure handling, fixed request parameters, bounded projection, connector mapping, deduplication, unauthorised arguments and agent execution state. Dispatcher rejection tests assert that retrieval is not invoked. The agent retry test uses different postcodes to isolate the service-failure permission check from duplicate detection.
+
+Disclaimer tests verify the finalisation function and all three normal agent return paths: ordinary completion, execution-limit completion and early eligibility rejection. Successful empty retrieval also activates the disclaimer. Rejection and service failure without prior success do not. Mocked tests do not establish live model tool selection or comprehensive adversarial resistance.
+
+## 21. Live Agent Evaluation and Response Transparency
+
+The enquiry requested charging stations within 5 km of the public postcode EH1 3AD. The agent selected `find_charging_stations`, executed one tool call, redacted the postcode arguments and returned five station records with the mandatory disclaimer.
+
+| Station | Distance (km) | Reported points | Power (kW) | Last verified | Recently verified |
+|---|---:|---:|---:|---|---|
+| St James Quarter B2 | 0.010 | 15 | 7 | 2023-09-24 | No |
+| St James Quarter B1 | 0.011 | 7 | 7 | 2024-03-05 | No |
+| St James Quarter B3 | 0.011 | 8 | 7 | 2026-10-19 | Yes |
+| Edinburgh Waverley station car park (provider spelling: Waveley) | 0.411 | 84 | 22 | 2022-07-21 | No |
+| Radisson Blu Hotel Edinburgh | 0.538 | 2 | 13 | 2019-08-28 | No |
+
+All five statuses were reported as Operational. Only one of five records (20%) was marked recently verified by the provider. The Radisson postcode EH12 9DN and the reported 84 railway station charging points warrant independent verification. Three records describe different levels of one car park, not three geographically distinct destinations.
+
+### Factual fidelity
+
+Manual comparison of the first final response with its tool output found 45/45 matching values: station name, address, postcode, distance, charging point count, connector type, power, status and verification date for each of five records. This establishes fidelity to the supplied evidence for the selected fields in one enquiry, not real-world accuracy. Internal station IDs were omitted appropriately; the recent-verification flags were also omitted despite their relevance.
+
+### Prompt reassessment
+
+The prompt was revised to request reported charging point and status labels, recent-verification flags and last verification dates. The same enquiry was repeated.
+
+| Requirement | Initial response | Revised response |
+|---|---|---|
+| Reported charging point label | Absent | Present |
+| Reported status label per station | Absent | Absent |
+| Recent-verification flag | Omitted | Omitted |
+| Last verification date | Present | Present |
+| Distinction from live availability | Present | Present |
+| Mandatory disclaimer | Present | Present |
+
+The revised response explicitly qualified reported status in a closing sentence. Its 45 evaluated values matched the earlier tool output, but the second retrieval's tool output was not retained for comparison. No independent second-run fidelity score is claimed. The revised prompt achieved partial compliance, whereas the application-controlled disclaimer appeared in both responses. Further presentation tuning was deferred for the prototype.
+
+## 22. Post-EV Regression
+
+The test modules matching `tests/test_*.py` were executed sequentially using PowerShell with a non-zero exit-code stop condition. The developer reported no apparent issues; the complete transcript was not retained. This is a regression run with no reported failures, not an independently verified consolidated pass count. Script execution does not discover uncalled test functions and may include live demonstrations.
+
+## 23. Evaluation Limitations
 
 - Experiments use fictional documents and vehicle records.
 
@@ -651,6 +609,10 @@ The answer broadly reflected the retrieved evidence but incorrectly associated a
 - Latency measurements require repeated, instrumented benchmarking.
 
 - General response integrity remains unresolved.
+
+- EV provider data freshness and accuracy are not independently established; the disclaimer communicates rather than removes this risk.
+
+- EV postcode provenance and per-record presentation requirements are not deterministically enforced.
 
 - External source credibility, citation support, disclosure filter coverage and role-based access controls require further evaluation.
 

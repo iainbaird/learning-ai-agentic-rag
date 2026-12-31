@@ -13,6 +13,11 @@ flowchart TD
     D --> K[Knowledge retrieval]
     D --> I[Inventory retrieval]
     D --> W[External web search]
+    D --> EV[EV charging retrieval]
+    EV --> PC[Postcodes.io]
+    PC --> OC[Open Charge Map]
+    OC --> EN[Station validation and minimisation]
+    EN --> A
     K --> R[LlamaIndex / similarity filtering]
     R --> F[TXT / PDF / PNG]
     I --> E[Sequential authorisation / eligibility]
@@ -23,6 +28,8 @@ flowchart TD
     T --> N[Response normalisation]
     N --> C[Source registry]
     C --> A
+    A --> RF[Response finalisation and conditional disclaimer]
+    RF --> U
 ```
 
 Retrieved evidence is returned through the application to the LLM for response generation. The retrieval tools do not directly call each other.
@@ -42,6 +49,8 @@ The application manages:
 - Duplicate request detection.
 - Deterministic eligibility rejection.
 - External search retry permissions and per-enquiry source registry.
+- Independent EV charging permissions and successful-retrieval state.
+- Application-controlled response finalisation and mandatory charging disclaimer.
 
 A maximum of three tool executions is permitted per enquiry, with one tool request per execution round.
 
@@ -288,9 +297,70 @@ Local INFO-level diagnostics record the request identifier, provider-reported re
 
 External evidence is treated as untrusted and must not override internal policy or inventory. This precedence is instructed through the agent prompt; comprehensive semantic enforcement and adversarial evaluation remain future work.
 
+## External Structured Retrieval — EV Charging
+
+`tools/ev_charging_tool.py` implements `find_charging_stations`. The strict tool schema exposes only a required postcode string. The dispatcher checks the allowlist, JSON object and exact argument names, then validates and normalises the postcode before invoking retrieval. The tool validates it independently.
+
+```mermaid
+flowchart TD
+    L[LLM postcode request] --> D[Dispatcher validation]
+    D --> P[Postcode validation]
+    P --> G[Postcodes.io]
+    G --> V[Validate postcode response and coordinates]
+    V --> O[Open Charge Map]
+    O --> N[Validate and minimise station records]
+    N --> A[Agent retrieval state]
+    A --> R[LLM response]
+    R --> F[Resolve references and append disclaimer]
+```
+
+### Configuration and data flow
+
+| Parameter | Application configuration |
+|---|---|
+| Geocoding endpoint | `https://api.postcodes.io/postcodes` |
+| Charging endpoint | `https://api.openchargemap.io/v3/poi/` |
+| Authentication | `OCM_API_KEY` environment variable, X-API-Key header |
+| HTTP client | requests |
+| Timeout | 10 seconds per request setting |
+| Redirects | Disabled |
+| Country | GB; geocoder country restricted to UK countries |
+| Radius | 5 km |
+| Maximum stations | 5 |
+| Maximum distinct connector specifications per station | 10 |
+
+Postcodes.io receives the normalised postcode. Only latitude and longitude from its validated result are passed to Open Charge Map, together with fixed search parameters. The geocoder's administrative metadata is not forwarded to the LLM. Coordinates are checked for numeric type, finiteness and global bounds; UK location relies on the provider's country field. The two sequential requests do not have a guaranteed combined deadline.
+
+### Response projection
+
+| Field | Processing |
+|---|---|
+| station_id | Positive integer; used for deduplication |
+| name, address | Non-empty strings, at most 200 characters each |
+| postcode | Normalised UK postcode format |
+| distance_km | Numeric, 0–5 km, expected distance unit, rounded to three decimals |
+| reported_charging_points | Non-negative integer or null |
+| connections | Locally mapped connector type and power (0–1000 kW or null); duplicate specifications removed |
+| status | Locally mapped provider status or Unknown |
+| recently_verified | Boolean or null |
+| last_verified | Parsed ISO-format value or null |
+
+Malformed station records are discarded. Accepted records are sorted by reported distance and deduplicated by station ID before applying the five-record limit. Different IDs at the same location remain distinct. Provider distances are geographical rather than driving distances and are not independently recalculated. All reported operational statuses are retained. Free-text comments, tariffs and coordinates are excluded from the projected records.
+
+### Execution state and finalisation
+
+| Dispatcher outcome | Agent behaviour |
+|---|---|
+| rejected | Generic invalid-postcode response; further attempts remain permitted |
+| service_failure | Generic retrieval failure; further EV searches blocked |
+| success | Source and normalised results returned; disclaimer state activated, including empty results |
+
+EV and Tavily permission states are independent. Both share the three-tool-call budget and exact duplicate detection. A prohibited EV retry raises an exception. Successful EV retrieval sets a persistent flag for the current enquiry. `finalise_response()` resolves source references and appends the approved disclaimer on normal completion, execution-limit completion and early eligibility rejection. Exceptions can still prevent a response. EV tool arguments are redacted in console output, but station results remain logged.
+
+The system prompt requests customer-supplied postcodes, reported status labels and verification information. These are behavioural instructions, not deterministic provenance or presentation controls. The disclaimer is application-enforced; source freshness and factual accuracy are not independently guaranteed.
+
 ## Planned Architectural Extensions
 
-- EV charging station finder API.
 - Multi-tool integration across internal and external sources.
 - Role-based access control.
 - Langfuse observability.

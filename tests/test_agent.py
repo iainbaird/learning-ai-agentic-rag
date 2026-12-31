@@ -13,8 +13,7 @@ if __name__ == "__main__":
     index = build_index()
 
     query = (
-        "What is the real-world driving range of the Kia EV6 "
-        "according to independent UK vehicle reviews?"
+        "Can you find electric vehicle charging stations within 5 km of EH1 3AD?"
     )
 
     response = run_agent(client, index, query)

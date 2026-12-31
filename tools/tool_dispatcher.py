@@ -10,14 +10,18 @@ from tools.web_search_tool import (
     search_web,
     SearchQueryValidationError
 )
-
+from tools.ev_charging_tool import (
+    find_charging_stations,
+    validate_postcode
+)
 
 ALLOWED_TOOLS = {
     "retrieve_knowledge",
     "get_available_vehicles",
     "get_upcoming_vehicles",
     "get_alternative_vehicles",
-    "search_web"
+    "search_web",
+    "find_charging_stations"
 }
 
 INVENTORY_PARAMETERS = {
@@ -74,6 +78,41 @@ def dispatch_tool(
                     "non-sensitive information."
                 )
             }
+
+    if tool_name == "find_charging_stations":
+
+        if set(parameters.keys()) != {"postcode"}:
+            raise ValueError("Invalid tool arguments.")
+
+        try:
+            postcode = validate_postcode(parameters["postcode"])
+
+        except ValueError:
+            return {
+                "status": "rejected",
+                "reason": (
+                    "A valid UK postcode is required "
+                    "to find charging stations."
+                )
+            }
+
+        try:
+            stations = find_charging_stations(postcode)
+
+        except (ValueError, RuntimeError):
+            return {
+                "status": "service_failure",
+                "reason": (
+                    "Charging station information could not "
+                    "be retrieved or validated."
+                )
+            }
+
+        return {
+            "status": "success",
+            "source": "Open Charge Map",
+            "results": stations
+        }
 
     if tool_name == "get_available_vehicles":
 

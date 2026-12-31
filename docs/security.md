@@ -11,15 +11,10 @@ Prompt-based instructions supplement application controls but are not considered
 ## Core Security Principles
 
 | Principle | Implementation |
-
 |---|---|
-
 | Input validation | JSON structure, argument names, data types, permitted values and input length restrictions |
-
 | Output validation | Restricted tool response structures, inventory field projection and deterministic eligibility rejection |
-
 | Data minimisation | Document chunking, similarity filtering, metadata exclusion and bounded retrieval |
-
 | Authorisation | Tool allowlisting, sequential execution permissions and deterministic eligibility enforcement |
 
 Semantic validation of general LLM-generated responses remains outstanding.
@@ -27,54 +22,36 @@ Semantic validation of general LLM-generated responses remains outstanding.
 ## Threats and Security Controls
 
 | Threat | Implemented control |
-
 |---|---|
-
 | Unauthorised tool execution | Application-controlled tool allowlist |
-
 | Malformed tool requests | JSON and argument validation |
-
 | Unexpected tool parameters | Explicit parameter validation |
-
 | Excessive knowledge queries | Maximum query length |
-
 | Unbounded agent execution | Maximum of three tool executions |
-
 | Repeated tool requests | Exact duplicate request detection |
-
 | Excessive data retrieval | Chunking, similarity filtering and result limits |
-
 | Internal path disclosure | Absolute path metadata exclusion |
-
 | Incorrect PDF extraction | Explicit PDF parser configuration |
-
 | Low-confidence financial OCR | Image preprocessing and confidence-based rejection |
-
 | SQL injection | Parameterised SQL and controlled query construction |
-
 | Inventory modification | Read-only SQLite connections |
-
 | Unauthorised inventory fields | Explicit SQL field projection |
-
 | Eligibility bypass | Mandatory application-enforced policy conditions |
-
 | Policy loading failure | Fail-closed personalised retrieval |
-
 | Premature fallback searches | Sequential application authorisation |
-
 | Search criteria manipulation | Stored original search criteria |
-
 | Repeated fallback execution | Single-use authorisation |
-
 | Search state reset | One initial inventory search per enquiry |
-
 | Customer attribute manipulation | Application-controlled eligibility attributes |
-
 | Eligibility rejection misinterpretation | Deterministic application response |
 | External disclosure of detected identifiers | Query inspection before provider invocation |
 | Excessive external retrieval | Fixed provider configuration and bounded normalised output |
 | Fabricated source links | Per-enquiry source registry and reference checks |
 | Repeated provider failure | Application-controlled retry permissions |
+| Unauthorised EV search parameters | Exact postcode-only argument validation and fixed endpoints |
+| Unnecessary location disclosure | Tool-specific disclosure and coordinate-only geocoding projection |
+| Omission of charging reliability warning | Application-enforced disclaimer after successful retrieval |
+| Stale charging data | Provider attribution, verification metadata and mandatory warning; residual accuracy risk |
 
 These controls address specific tested behaviours and do not establish comprehensive system security.
 
@@ -216,7 +193,7 @@ These controls operate independently of prompt instructions.
 
 Tavily replaces DDGS as the external search provider. The application validates the query before constructing the provider client. Queries must be non-empty strings of at most 500 characters. Targeted regular expressions reject potential email addresses, telephone numbers and UK postcodes. Rejected requests return a generic reason; reformulation is permitted within the global three-call budget and is independently validated.
 
-The search tool is intended for automotive information but does not enforce a topic allowlist in this prototype. Production use requires an acceptable-use policy and corresponding enforcement. The disclosure filters are not comprehensive DLP: names, addresses, obfuscated identifiers and contextual secrets may evade detection. The original enquiry and tool arguments may already have been transmitted to OpenAI. The controls specifically restrict disclosure to the search provider. Future charging searches may legitimately require a postcode; disclosure policy must be tool-specific.
+The search tool is intended for automotive information but does not enforce a topic allowlist in this prototype. Production use requires an acceptable-use policy and corresponding enforcement. The disclosure filters are not comprehensive DLP: names, addresses, obfuscated identifiers and contextual secrets may evade detection. The original enquiry and tool arguments may already have been transmitted to OpenAI. The controls specifically restrict disclosure to the search provider. The implemented EV charging tool legitimately requires a postcode; disclosure policy is tool-specific.
 
 ### Provider configuration and output validation
 
@@ -235,6 +212,38 @@ Prompt instructions treat retrieved content as evidence rather than commands and
 Empty usable results permit reformulation. Recognised provider, authentication, quota and connection failures produce a generic service-failure response and disable further external searches for that enquiry. Malformed response structures fail closed. Rejected requests and retries consume the existing execution budget.
 
 Operational metadata logging records a format-checked request identifier, provider-reported response time, received and accepted counts, and up to five valid relevance scores. Scores describe received records, not necessarily accepted records. The metadata entry omits queries, credentials, URLs and snippets. The agent redacts external search arguments, but its wider diagnostic output still includes retrieved evidence. No persistent audit store or comprehensive log sanitisation is implemented.
+
+## External Structured Retrieval Security — EV Charging
+
+### Trust boundary and location disclosure
+
+The EV tool accepts only a postcode. Unlike Tavily, postcode disclosure is necessary for its stated purpose. The dispatcher rejects unexpected arguments, including attempted changes to radius, result limits, endpoints or credentials. The postcode is restricted to ASCII letters, digits and spaces, a maximum input length of 16 characters and a normalised UK postcode pattern. The format check is not proof of existence or customer provenance. The geocoder response must match the requested postcode and identify a supported UK country.
+
+Postcodes.io receives the postcode; Open Charge Map receives coordinates rather than the original postcode. This is data minimisation, not anonymisation. The original enquiry and tool arguments may already have been transmitted to OpenAI. The prompt requires an explicitly supplied postcode, but the application does not independently verify its origin.
+
+### External request and response controls
+
+Fixed HTTPS endpoints, disabled redirects, ten-second per-request timeout settings and environment-based credentials restrict the external interface. The LLM cannot set these parameters. The application checks response structures, coordinate types and bounds, station identifiers, bounded names and addresses, postcode format, distance and distance unit. It projects only necessary station fields, maps connector and status IDs locally, removes duplicate connector specifications and station IDs, sorts by reported distance and caps output at five stations and ten connector specifications per station.
+
+The application trusts the provider's reported distances rather than recalculating them. Structural checks do not establish geographical accuracy. Unknown or invalid optional values are represented as unknown or null where applicable. Free-text comments and tariffs are excluded, but names and addresses remain untrusted text. Raw HTTP response size is not explicitly bounded. Verification timestamps are parsed but not subject to a freshness threshold or strict timezone/future-date checks.
+
+### Failure handling and logging
+
+Invalid postcode input is rejected before retrieval. Lookup failures and malformed provider responses are grouped with service failures, including syntactically valid postcodes that cannot be resolved. A service failure disables further EV retrieval within the enquiry independently of Tavily permissions. Rejected requests and retries share the global three-call budget. A prohibited retry raises an exception rather than returning a customer-friendly response.
+
+The agent redacts EV tool arguments in console output. Returned station addresses remain visible and may indirectly reveal approximate customer location. No comprehensive log sanitisation or persistent audit mechanism is implemented.
+
+### Provider reliability and mandatory disclaimer
+
+Live evaluation identified stale verification dates, questionable address/postcode consistency and potentially inaccurate charging point counts. These values originated in the retrieved evidence. All provider-reported statuses are retained because old operational and non-operational labels may no longer reflect reality. No claim of live availability is made by the tool.
+
+For this educational prototype, Open Charge Map is retained with explicit source attribution and a mandatory warning:
+
+> Charging station information is provided by Open Charge Map and may be incomplete, outdated or inaccurate. Operational status, charging specifications and availability are not guaranteed. Please confirm current availability, compatibility and access restrictions with the charging network operator before travelling.
+
+The application appends this text after source reference resolution whenever successful EV retrieval has occurred, including empty results. The state persists for the enquiry and applies to all three normal return paths. It is not dependent on the LLM reproducing the warning. Unhandled exceptions can still prevent response delivery.
+
+The prompt also requests reported-status labels and verification flags. Live testing showed incomplete compliance. The disclaimer does not correct misleading claims, verify source accuracy or eliminate reliance risk. Production deployment would require supplier assessment, freshness requirements and stronger response integrity controls.
 
 ## Known Limitations
 

@@ -143,10 +143,39 @@ WEB_SEARCH_TOOL = {
     }
 }
 
+EV_CHARGING_TOOL = {
+    "type": "function",
+    "function": {
+        "name": "find_charging_stations",
+        "description": (
+            "Find up to five electric vehicle charging stations "
+            "within 5 km of a UK postcode. Returns reported "
+            "connector specifications, operational status and "
+            "verification information from Open Charge Map. "
+            "Does not guarantee live charger availability."
+        ),
+        "strict": True,
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "postcode": {
+                    "type": "string",
+                    "description": (
+                        "The UK postcode supplied by the customer."
+                    )
+                }
+            },
+            "required": ["postcode"],
+            "additionalProperties": False
+        }
+    }
+}
+
 TOOLS = [
     KNOWLEDGE_TOOL,
     AVAILABLE_VEHICLES_TOOL,
     UPCOMING_VEHICLES_TOOL,
     ALTERNATIVE_VEHICLES_TOOL,
-    WEB_SEARCH_TOOL
+    WEB_SEARCH_TOOL,
+    EV_CHARGING_TOOL
 ]
