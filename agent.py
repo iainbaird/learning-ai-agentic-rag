@@ -9,7 +9,7 @@ from tools.ev_charging_tool import EV_CHARGING_DISCLAIMER
 MODEL = "gpt-4o-mini"
 
 # SECURITY: Limit tool executions per user request.
-MAX_TOOL_CALLS = 3
+MAX_TOOL_CALLS = 5
 
 def finalise_response(
     content: str,

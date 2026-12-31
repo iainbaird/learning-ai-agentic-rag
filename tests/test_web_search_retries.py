@@ -2,7 +2,7 @@ from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 import json
 
-from agent import run_agent
+from agent import run_agent, MAX_TOOL_CALLS
 
 
 def tool_response(query):
@@ -98,9 +98,9 @@ def test_retry_limit():
     client = MagicMock()
 
     client.chat.completions.create.side_effect = [
-        tool_response("Kia EV6 driving range"),
-        tool_response("Kia EV6 UK range"),
-        tool_response("Kia EV6 owner range"),
+        tool_response(f"Kia EV6 driving range search {i + 1}")
+        for i in range(MAX_TOOL_CALLS)
+    ] + [
         final_response()
     ]
 
@@ -112,8 +112,17 @@ def test_retry_limit():
 
         run_agent(client, None, "Kia EV6 range")
 
-        assert mock_dispatch.call_count == 3
-        assert client.chat.completions.create.call_count == 4
+        assert mock_dispatch.call_count == MAX_TOOL_CALLS
+
+        assert client.chat.completions.create.call_count == (
+            MAX_TOOL_CALLS + 1
+        )
+
+        final_request = (
+            client.chat.completions.create.call_args.kwargs
+        )
+
+        assert "tools" not in final_request
 
         print("PASS: Global tool-call limit enforced.")
 

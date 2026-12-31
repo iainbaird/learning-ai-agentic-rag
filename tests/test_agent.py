@@ -13,7 +13,7 @@ if __name__ == "__main__":
     index = build_index()
 
     query = (
-        "Can you find electric vehicle charging stations within 5 km of EH1 3AD?"
+        "I'm looking for an electric vehicle for a maximum of £350 per month. What vehicles do you have available, how much is the maintenance package, what is the typical real-world driving range of the Nissan Leaf, and where can I charge near EH1 3AD?"
     )
 
     response = run_agent(client, index, query)

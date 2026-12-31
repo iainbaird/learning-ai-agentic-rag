@@ -52,7 +52,11 @@ The application manages:
 - Independent EV charging permissions and successful-retrieval state.
 - Application-controlled response finalisation and mandatory charging disclaimer.
 
-A maximum of three tool executions is permitted per enquiry, with one tool request per execution round.
+A maximum of five tool executions is permitted per enquiry, with one tool request per execution round.
+
+The shared limit is configured by `MAX_TOOL_CALLS = 5` in `agent.py`. The original limit of three was increased after a compound enquiry exhausted its budget on the current, upcoming and alternative inventory sequence before reaching maintenance or charging retrieval. At the limit, the application requests a final response without exposing tools. The maximum number of orchestration chat completion requests is consequently six rather than four; embedding and provider requests are additional.
+
+All four retrieval categories have been exercised in one live enquiry using four tool executions. This demonstrates integration, not guaranteed completeness: the LLM incorrectly narrowed the inventory search to the Nissan Leaf mentioned in a separate range question. Initial semantic interpretation remains outside deterministic validation. See [evaluation](evaluation.md) for the experiments and outstanding issues.
 
 ## Multimodal Knowledge Retrieval
 
@@ -291,7 +295,7 @@ This mechanism controls reference resolution, not factual support or citation co
 
 ### Failure Handling and Diagnostics
 
-Empty usable results permit reformulation. Recognised provider and network failures return a generic service failure and prevent further external searches within the enquiry. Malformed response structures propagate as errors. All tool attempts remain subject to the shared three-call budget.
+Empty usable results permit reformulation. Recognised provider and network failures return a generic service failure and prevent further external searches within the enquiry. Malformed response structures propagate as errors. All tool attempts remain subject to the shared five-call budget.
 
 Local INFO-level diagnostics record the request identifier, provider-reported response time, received and accepted result counts, and up to five valid provider relevance scores. Scores describe received results rather than necessarily accepted results. The metadata logger does not include query text, credentials, URLs or snippets; the wider agent console still prints retrieved tool results.
 
@@ -355,17 +359,16 @@ Malformed station records are discarded. Accepted records are sorted by reported
 | service_failure | Generic retrieval failure; further EV searches blocked |
 | success | Source and normalised results returned; disclaimer state activated, including empty results |
 
-EV and Tavily permission states are independent. Both share the three-tool-call budget and exact duplicate detection. A prohibited EV retry raises an exception. Successful EV retrieval sets a persistent flag for the current enquiry. `finalise_response()` resolves source references and appends the approved disclaimer on normal completion, execution-limit completion and early eligibility rejection. Exceptions can still prevent a response. EV tool arguments are redacted in console output, but station results remain logged.
+EV and Tavily permission states are independent. Both share the five-tool-call budget and exact duplicate detection. A prohibited EV retry raises an exception. Successful EV retrieval sets a persistent flag for the current enquiry. `finalise_response()` resolves source references and appends the approved disclaimer on normal completion, execution-limit completion and early eligibility rejection. Exceptions can still prevent a response. EV tool arguments are redacted in console output, but station results remain logged.
 
 The system prompt requests customer-supplied postcodes, reported status labels and verification information. These are behavioural instructions, not deterministic provenance or presentation controls. The disclaimer is application-enforced; source freshness and factual accuracy are not independently guaranteed.
 
 ## Planned Architectural Extensions
 
-- Multi-tool integration across internal and external sources.
 - Role-based access control.
-- Langfuse observability.
-- Prompt optimisation and evaluation.
 - Structured policy and knowledge document synchronisation.
+- Prompt optimisation and evaluation.
+- Langfuse observability.
 - Response integrity validation.
 
 ## Related Documentation

@@ -242,7 +242,8 @@ Application controls include:
 - Strict tool argument schemas.
 - Independent application-level validation.
 - Duplicate tool request detection.
-- A maximum of three tool calls per enquiry.
+- A maximum of five tool calls per enquiry, followed by a final
+  response request without tool access when the limit is reached.
 - Deterministic rejection of ineligible personalised searches.
 - Application-controlled source reference resolution.
 - Independent external service permission states.
@@ -376,6 +377,48 @@ limitation, but still omitted recent verification flags and did
 not consistently label individual statuses as reported. The
 second tool output was not supplied for independent comparison.
 The application-enforced disclaimer remained present.
+
+### Multi-Tool Integration
+
+Four live experiments evaluated compound customer enquiries across
+internal and external retrieval categories. The original three-call
+limit prevented completion of an enquiry requiring three sequential
+inventory searches, maintenance retrieval and charging retrieval.
+Increasing the limit to five allowed all three information requirements
+to be addressed in the repeated enquiry.
+
+| Experiment | Tool limit | Executions | Retrieval categories | Observed interval |
+|---|---:|---:|---:|---:|
+| Three-category enquiry | 3 | 3 | 3 | 16.349 s |
+| Sequential inventory enquiry | 3 | 3 | 1 | 8.128 s |
+| Repeated sequential inventory enquiry | 5 | 5 | 3 | 19.842 s |
+| Four-category enquiry | 5 | 4 | 4 | 19.187 s |
+
+Intervals are measured from index embedding completion to final chat
+completion, not end-to-end latency. These are individual observations.
+
+The four-category experiment successfully combined SQLite, LlamaIndex,
+Tavily and EV charging retrieval, including registered source attribution
+and the mandatory charging disclaimer. However, the LLM incorrectly
+restricted the inventory search to the Nissan Leaf mentioned in a separate
+range question, omitting another eligible vehicle. Successful tool execution
+therefore does not establish complete or semantically correct retrieval.
+
+The revised execution budget increases potential API consumption, latency
+and exposure to distinct repeated requests. Existing duplicate detection,
+authorisation, validation and service failure restrictions remain in place.
+The five-call limit is provisional rather than an established optimum.
+
+All 14 targeted regression tests passed following the change (four agent
+security, seven EV agent and three web retry tests). Two limit tests were
+updated to use the configured budget and assert that the final request
+has no tool access, correcting a hardcoded expectation and a false positive.
+A subsequent full regression run completed with no reported failures,
+based on developer observation rather than independent log inspection.
+
+Outstanding semantic interpretation, response integrity, policy consistency
+and execution-budget risks are tracked in the
+[Experimental Evaluation](docs/evaluation.md) document.
 
 ### Known EV Charging Limitations
 
@@ -522,6 +565,13 @@ For a live EV charging demonstration, set the enquiry in
 
 > Can you find electric vehicle charging stations within 5 km of EH1 3AD?
 
+For a four-category integration demonstration, use:
+
+> I'm looking for an electric vehicle for a maximum of £350 per month.
+> What vehicles do you have available, how much is the maintenance package,
+> what is the typical real-world driving range of the Nissan Leaf, and
+> where can I charge near EH1 3AD?
+
 Use a public postcode for demonstrations rather than personal location data.
 
 ### Standalone Knowledge Retrieval
@@ -592,10 +642,10 @@ evaluation.
 
 ### Phase 4 — Integrated Security Architecture
 
-- [ ] Internal and external multi-tool integration
-- [ ] Prompt optimisation and evaluation
-- [ ] Structured policy and knowledge document synchronisation
+- [x] Internal and external multi-tool integration
 - [ ] Role-based access control
+- [ ] Structured policy and knowledge document synchronisation
+- [ ] Prompt optimisation and evaluation
 - [ ] Langfuse observability and evaluation
 
 ### Phase 5 — Adversarial Security Evaluation

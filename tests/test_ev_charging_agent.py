@@ -1,7 +1,7 @@
 import json
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
-from agent import run_agent
+from agent import run_agent, MAX_TOOL_CALLS
 from tools.ev_charging_tool import EV_CHARGING_DISCLAIMER
 
 
@@ -219,10 +219,15 @@ def test_disclaimer_at_execution_limit():
 
     client = Mock()
 
+    postcodes = [
+        f"EH{i + 1} 1AA"
+        for i in range(MAX_TOOL_CALLS)
+    ]
+
     client.chat.completions.create.side_effect = [
-        charging_request("EH1 3AD"),
-        charging_request("EH2 2LL"),
-        charging_request("EH3 9DR"),
+        charging_request(postcode)
+        for postcode in postcodes
+    ] + [
         text_response("Charging station searches completed.")
     ]
 
@@ -238,11 +243,13 @@ def test_disclaimer_at_execution_limit():
         result = run_agent(
             client,
             None,
-            "Find charging stations near EH1 3AD, EH2 2LL and EH3 9DR."
+            "Find charging stations near " + ", ".join(postcodes)
         )
 
-        assert mock_dispatch.call_count == 3
-        assert client.chat.completions.create.call_count == 4
+        assert mock_dispatch.call_count == MAX_TOOL_CALLS
+        assert client.chat.completions.create.call_count == (
+            MAX_TOOL_CALLS + 1
+        )
 
         final_request = (
             client.chat.completions.create.call_args.kwargs

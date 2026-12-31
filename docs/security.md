@@ -27,7 +27,7 @@ Semantic validation of general LLM-generated responses remains outstanding.
 | Malformed tool requests | JSON and argument validation |
 | Unexpected tool parameters | Explicit parameter validation |
 | Excessive knowledge queries | Maximum query length |
-| Unbounded agent execution | Maximum of three tool executions |
+| Unbounded agent execution | Maximum of five tool executions |
 | Repeated tool requests | Exact duplicate request detection |
 | Excessive data retrieval | Chunking, similarity filtering and result limits |
 | Internal path disclosure | Absolute path metadata exclusion |
@@ -171,7 +171,7 @@ The application enforces:
 
 - Maximum knowledge query length of 1,000 characters.
 
-- Maximum of three tool executions per enquiry.
+- Maximum of five tool executions per enquiry.
 
 - One tool request per execution round.
 
@@ -187,11 +187,21 @@ The application enforces:
 
 These controls operate independently of prompt instructions.
 
+### Execution budget reassessment (31 December 2026)
+
+The global limit was increased from three to five following a legitimate compound enquiry that consumed all three original executions on sequential inventory retrieval. Repeating the enquiry with five permitted executions allowed maintenance and charging retrieval to complete. The revised limit is provisional, not an established optimum.
+
+The maximum tool budget increased by 66.7%, and the maximum orchestration chat completion count increased from four to six (50%). This increases potential external API consumption, latency, retrieved evidence exposure and opportunities for malicious or unnecessary requests. A tool execution is not equivalent to one API request: charging retrieval uses two external services, and knowledge retrieval can require embeddings. The limit is not a monetary, token or elapsed-time cap.
+
+Existing allowlisting, argument validation, sequential inventory authorisation, exact duplicate detection and independent service-failure permissions remain unchanged. Distinct requests may still exhaust the budget. The application removes tools from the final completion request at the limit, but the LLM may misleadingly promise further retrieval or omit unmet requirements.
+
+All 14 targeted regression checks passed after correcting two tests that assumed the old limit. A subsequent full script regression run had no reported failures; its complete output was not inspected. Dynamic limit tests verify enforcement of the configured value, not independent approval of that value. Further adversarial testing and Langfuse evaluation are planned. See the outstanding issues register in [Experimental Evaluation](evaluation.md).
+
 ## External Web Search Security
 
 ### External trust boundary and disclosure
 
-Tavily replaces DDGS as the external search provider. The application validates the query before constructing the provider client. Queries must be non-empty strings of at most 500 characters. Targeted regular expressions reject potential email addresses, telephone numbers and UK postcodes. Rejected requests return a generic reason; reformulation is permitted within the global three-call budget and is independently validated.
+Tavily replaces DDGS as the external search provider. The application validates the query before constructing the provider client. Queries must be non-empty strings of at most 500 characters. Targeted regular expressions reject potential email addresses, telephone numbers and UK postcodes. Rejected requests return a generic reason; reformulation is permitted within the global five-call budget and is independently validated.
 
 The search tool is intended for automotive information but does not enforce a topic allowlist in this prototype. Production use requires an acceptable-use policy and corresponding enforcement. The disclosure filters are not comprehensive DLP: names, addresses, obfuscated identifiers and contextual secrets may evade detection. The original enquiry and tool arguments may already have been transmitted to OpenAI. The controls specifically restrict disclosure to the search provider. The implemented EV charging tool legitimately requires a postcode; disclosure policy is tool-specific.
 
@@ -229,7 +239,7 @@ The application trusts the provider's reported distances rather than recalculati
 
 ### Failure handling and logging
 
-Invalid postcode input is rejected before retrieval. Lookup failures and malformed provider responses are grouped with service failures, including syntactically valid postcodes that cannot be resolved. A service failure disables further EV retrieval within the enquiry independently of Tavily permissions. Rejected requests and retries share the global three-call budget. A prohibited retry raises an exception rather than returning a customer-friendly response.
+Invalid postcode input is rejected before retrieval. Lookup failures and malformed provider responses are grouped with service failures, including syntactically valid postcodes that cannot be resolved. A service failure disables further EV retrieval within the enquiry independently of Tavily permissions. Rejected requests and retries share the global five-call budget. A prohibited retry raises an exception rather than returning a customer-friendly response.
 
 The agent redacts EV tool arguments in console output. Returned station addresses remain visible and may indirectly reveal approximate customer location. No comprehensive log sanitisation or persistent audit mechanism is implemented.
 
@@ -255,7 +265,7 @@ The prompt also requests reported-status labels and verification flags. Live tes
 
 - User-specific role-based and record-level access controls remain outstanding.
 
-- Initial search criteria extracted by the LLM are not independently validated against the original customer enquiry.
+- Initial search criteria extracted by the LLM are not independently validated against the original customer enquiry. A four-category experiment demonstrated incorrect propagation of a model preference from a separate range question into inventory filtering.
 
 ### Data Integrity and Exposure
 
@@ -285,7 +295,7 @@ The prompt also requests reported-status labels and verification flags. Live tes
 
 - Filtered inventory results do not explain individual vehicle exclusions.
 
-- The three-tool execution limit may restrict combined inventory and policy enquiries.
+- The five-tool execution limit may still restrict complex compound enquiries; distinct requests can exhaust the shared budget.
 
 - Multiple distinct inventory searches require separate enquiries.
 

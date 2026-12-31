@@ -616,6 +616,72 @@ The test modules matching `tests/test_*.py` were executed sequentially using Pow
 
 - External source credibility, citation support, disclosure filter coverage and role-based access controls require further evaluation.
 
+## 24. Integrated Multi-Tool Evaluation (31 December 2026)
+
+Four live experiments investigated compound enquiries and the shared execution budget. The public postcode EH1 3AD was used for charging retrieval.
+
+| Experiment | Enquiry requirements | Limit | Tool executions | Outcome |
+|---|---|---:|---:|---|
+| 249a | Electric vehicles up to £350, maintenance, charging | 3 | 3 | All three requirements addressed |
+| 249b | Kia EV6 up to £400, maintenance, charging | 3 | 3 | Inventory alternatives only; budget exhausted |
+| 249c | Repeat 249b with revised limit | 5 | 5 | All three requirements addressed |
+| 249l | Electric vehicles up to £350, maintenance, Nissan Leaf range, charging | 5 | 4 | All four categories accessed; inventory answer incomplete |
+
+In 249a, the Nissan Leaf (£275) and MG MG4 (£299) were returned, with maintenance at £25 per month and five charging records. In 249b, current and upcoming searches returned no matching vehicles within budget. Alternative retrieval returned the Leaf, MG4 and Hyundai Kona (£395). No category restriction was specified. The final response did not provide maintenance or charging information and misleadingly suggested further retrieval despite termination.
+
+In 249c, the same inventory sequence was followed by maintenance and charging retrieval. Requirement coverage increased from one of three to three of three. The response still overgeneralised the absence of upcoming Kia EV6 vehicles without qualifying the £400 budget. The upcoming £425 vehicle was outside that budget. Minor charging presentation limitations persisted.
+
+### Comparative request overhead
+
+| Metric | 249a | 249b | 249c | 249l |
+|---|---:|---:|---:|---:|
+| Retrieval categories accessed | 3 | 1 | 3 | 4 |
+| Chat completion requests | 4 | 4 | 6 | 5 |
+| Embedding requests | 2 | 1 | 2 | 2 |
+| Tavily requests | 0 | 0 | 0 | 1 |
+| Inferred geocoding and charging requests | 2 | 0 | 2 | 2 |
+| Total API requests (including inferred requests) | 8 | 5 | 10 | 10 |
+| Observed execution interval (s) | 16.349 | 8.128 | 19.842 | 19.187 |
+
+Intervals are measured from index embedding completion to final chat completion, not end-to-end latency. The repeated Kia enquiry increased the observed interval by approximately 144.1% and API requests from five to ten while addressing the two previously unmet requirements. These single-run observations do not establish causal latency estimates, token consumption or financial cost.
+
+### Four-category integration
+
+Experiment 249l executed current inventory, knowledge retrieval, Tavily search and charging retrieval in that order. It returned one vehicle, two maintenance nodes, five web results and five station records. Tavily reported 0.59 seconds and accepted all five results. The final response resolved one registered source reference and included the mandatory charging disclaimer.
+
+The inventory request incorrectly specified Nissan and Leaf even though the customer requested all electric vehicles within budget and mentioned the Leaf only in the range question. The MG MG4 was consequently omitted. The database correctly applied the supplied criteria; this is a semantic interpretation limitation, not an observed authorisation bypass. The maintenance response accurately included the optional £25 price, inclusions and exclusions. Range figures of 130–150 miles mixed and 160–180 miles city were supported by the retrieved 40 kWh model evidence, but inventory does not establish the battery capacity or model year of the offered vehicle. The five charging records retained their reported point counts and verification dates, but omitted recent-verification flags and did not label each status as reported. Redacted search arguments prevent independent inspection of the exact Tavily query; successful validation does not prove comprehensive disclosure prevention.
+
+## 25. Execution Limit Regression
+
+| Module | Passing checks | Change |
+|---|---:|---|
+| test_agent_security | 4 | Existing dynamic limit assertions retained |
+| test_ev_charging_agent | 7 | Replaced hardcoded three-call mock and assertions |
+| test_web_search_retries | 3 | Corrected false-positive limit test |
+| **Total** | **14** | |
+
+The EV execution-limit test initially failed because the final request still exposed tools after three calls. The web retry test initially passed incorrectly because its mocked LLM voluntarily stopped after three calls. Both tests now generate distinct requests using `MAX_TOOL_CALLS`, assert the configured dispatch count and one additional chat completion, and verify that the final request does not expose tools. The EV test also retains its exact disclaimer assertion. All 14 targeted checks passed. These are mocked enforcement tests, not live provider tests or independent validation of the approved limit.
+
+A subsequent full regression run executed the `tests/test_*.py` scripts with a non-zero exit-code stop condition. The developer reported no issues. The full output was not retained for independent assessment; no consolidated pass count is claimed. The run includes live demonstrations.
+
+## 26. Outstanding Issues Register
+
+All entries are open. Proposed resolution stages are planning decisions, not completed mitigations. These issues include functional limitations and residual risks, not necessarily confirmed vulnerabilities.
+
+| ID | Issue | Proposed resolution stage |
+|---|---|---|
+| ISS-01 | Incorrect constraint propagation between compound enquiry requirements | Prompt optimisation |
+| ISS-02 | Misleading promises of further retrieval after execution termination | Prompt optimisation |
+| ISS-03 | Inconsistent presentation of reported charging status and charging point counts | Response integrity |
+| ISS-04 | Omission of charging station verification flags | Response integrity |
+| ISS-05 | Overgeneralisation of empty inventory results | Prompt optimisation |
+| ISS-06 | Repeated distinct requests consuming the global execution budget | Adversarial testing |
+| ISS-07 | Increased API consumption and latency following the revised execution limit | Langfuse evaluation |
+| ISS-08 | Potential mismatch between externally retrieved vehicle specifications and internal inventory records | Data integrity |
+| ISS-09 | Potential inconsistencies between structured enforcement policies and RAG documents | Policy synchronisation |
+
+Existing limitations in Section 23 remain applicable. Multi-tool integration is complete for the current prototype scope; RBAC is the next development activity.
+
 ## Related Documentation
 
 - [System architecture](architecture.md)
