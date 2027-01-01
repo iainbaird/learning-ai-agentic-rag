@@ -4,9 +4,11 @@ from openai import OpenAI
 from authentication import authenticate_simulated
 from rag.retriever import build_index
 from agent import run_agent
+from security.application_lock import application_lock
+from security.active_policy import validate_active_policy
 
 
-def main():
+def run_assistant():
 
     print("\nSecure Vehicle Leasing Assistant")
     print("Simulated authentication - demonstration only")
@@ -71,6 +73,19 @@ def main():
         except Exception:
             print("\nThe request could not be completed.")
 
+def main():
+
+    with application_lock():
+
+        manifest = validate_active_policy()
+
+        print(
+            f"Verified active policy: "
+            f"{manifest['policy_id']} "
+            f"version {manifest['version']}"
+        )
+
+        run_assistant()
 
 if __name__ == "__main__":
     main()

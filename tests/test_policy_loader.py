@@ -5,22 +5,36 @@ from security.policy_loader import validate_eligibility_policy
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
+from tests.test_eligibility import make_policy
 
 
 def test_policy_loading():
-    policy = load_eligibility_policy()
 
-    print(json.dumps(policy, indent=4))
+    with TemporaryDirectory() as temp_dir:
 
-    assert isinstance(policy, dict)
-    assert policy["policy_id"] == "POL-001"
-    assert policy["version"] == "1.0"
+        test_path = Path(temp_dir) / "test_policy.json"
 
-    print("\nPASS: Policy configuration loaded.")
-    print("PASS: Expected policy identifier and version retrieved.")
+        for version, age in (("1.0", 21), ("1.1", 22)):
+
+            expected = make_policy(age, version)
+
+            test_path.write_text(
+                json.dumps(expected),
+                encoding="utf-8"
+            )
+
+            with patch(
+                "security.policy_loader.POLICY_PATH",
+                test_path
+            ):
+                policy = load_eligibility_policy()
+
+            assert policy == expected
+
+            print(f"PASS: Policy version {version} loaded correctly.")
 
 def test_invalid_policies():
-    original = load_eligibility_policy()
+    original = make_policy()
 
     test_cases = [
         ("Missing field", {"minimum_age": None}),
@@ -51,7 +65,7 @@ def test_invalid_policies():
             )
 
 def test_invalid_restrictions():
-    original = load_eligibility_policy()
+    original = make_policy()
 
     test_cases = [
         ("Missing power limit", {"max_electric_power_kw": None}),
@@ -84,7 +98,7 @@ def test_invalid_restrictions():
             )
 
 def test_policy_loading_failures():
-    invalid_policy = load_eligibility_policy()
+    invalid_policy = make_policy()
     invalid_policy["minimum_age"] = -21
 
     test_cases = [

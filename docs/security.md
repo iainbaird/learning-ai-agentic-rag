@@ -8,6 +8,8 @@ LLM-generated requests are treated as untrusted input. The LLM may select and re
 
 Prompt-based instructions supplement application controls but are not considered reliable security enforcement mechanisms.
 
+The trust boundary also extends to the policy information supply chain. The eligibility policy document and structured enforcement rules are authenticated and independently approved via a separate administrative workflow before activation. The customer-facing LLM does not control this workflow.
+
 The project applies zero-trust principles at the LLM–application trust boundary: a tool request does not establish identity, permission, valid input or a legitimate business purpose. The application independently enforces the implemented security decisions, even when the model follows an adversarial instruction. This is not a complete enterprise Zero Trust Architecture; production identity verification, continuous assessment, infrastructure isolation and monitoring remain outside the current prototype scope.
 
 ## Core Security Principles
@@ -17,7 +19,8 @@ The project applies zero-trust principles at the LLM–application trust boundar
 | Input validation | JSON structure, exact argument names, data types, permitted values, customer identifier validation and input length restrictions |
 | Output validation | Restricted tool response structures, explicit inventory and customer field projection, source reference validation and deterministic eligibility rejection |
 | Data minimisation | Document chunking, similarity filtering, metadata exclusion, bounded retrieval, role-specific customer output and direct restricted-tool log redaction |
-| Authorisation | Trusted session, explicit tool allowlisting, RBAC, customer record isolation, sequential execution permissions, deterministic eligibility enforcement and request-level web search restriction |
+| Authorisation | Trusted session, explicit tool allowlisting, RBAC, customer record isolation, sequential execution permissions, deterministic eligibility enforcement, request-level web search restriction and independent policy author/approver signing roles |
+| Integrity and provenance | ML-DSA-65 signatures against fixed policy trust anchors, SHA-384 artefact hashes, exact-byte verification and controlled activation |
 
 Semantic validation of general LLM-generated responses remains outstanding.
 
@@ -47,6 +50,12 @@ Semantic validation of general LLM-generated responses remains outstanding.
 | Unauthorised inventory fields | Explicit SQL field projection |
 | Eligibility bypass | Mandatory application-enforced policy conditions |
 | Policy loading failure | Fail-closed personalised retrieval |
+| Unauthorised or modified policy submission | Verify author ML-DSA-65 signature and exact document hash using a fixed trusted public key before model extraction |
+| Incorrect or manipulated AI-extracted policy rules | Constrained schema, deterministic rule validation and independent human review; semantic correctness is not guaranteed by structure |
+| Author approving their own submission | Independent trusted public keys and role/purpose-specific ML-DSA signature verification |
+| Post-approval alteration | Signature binds the exact original policy, author submission and structured candidate |
+| Active document/JSON inconsistency or interrupted activation | Exclusive application lock, activation marker and verification of complete active release before startup |
+| Policy replay or downgrade through ordinary activation | Verified current release and strict numeric version progression |
 | Premature fallback searches | Sequential application authorisation |
 | Search criteria manipulation | Stored original search criteria |
 | Repeated fallback execution | Single-use authorisation |
@@ -75,6 +84,8 @@ PDF extraction uses a configured parser rather than relying on generic file inge
 Image extraction is performed locally using Tesseract OCR. Detected financial values below the configured confidence threshold cause document rejection.
 
 Successful parsing and high OCR confidence do not establish document authenticity or integrity.
+
+The active eligibility document (POL-001) now has signed author and approver evidence checked at the normal application startup. This establishes integrity and provenance relative to the provisioned trust anchors, not the factual correctness of the policy or the authenticity of other documents in the corpus.
 
 ### Data Minimisation
 
@@ -127,6 +138,8 @@ Personalised retrieval fails closed when customer attributes or policy configura
 General customer ineligibility prevents inventory database access.
 
 The implemented policy covers age, licence duration and age-related vehicle restrictions. It does not establish complete customer eligibility.
+
+The normal interactive startup verifies the active document, structured rules and both signatures before any indexing or enquiry. Structural policy loading during eligibility assessment is still a separate control. The application lock prevents the cooperating activation utility from changing the active release during the interactive session.
 
 ### Sequential Authorisation
 
@@ -261,6 +274,48 @@ Redaction is tool-specific, not a classification-aware logging mechanism. Other 
 
 No persistent audit trail, unique employee attribution, structured security event logging, comprehensive log sanitisation or cross-request customer access monitoring is implemented. Before production use, the organisation would need auditable authorisation decisions, privacy-preserving event records, access monitoring, retention controls and suitable alerting.
 
+## Secure Policy Management
+
+### Threat model and administrative separation
+
+Policy authoring and approval are business-authority decisions outside the customer-facing agent. The policy author and approver are distinct signing roles, not additional Guest, Customer or Employee tool permissions. The model cannot submit, approve or activate policy changes through agent tool calls.
+
+The prototype uses ML-DSA-65 (NIST FIPS 204), Python cryptography 51.0.1 and SHA-384 artefact hashes. The private signing keys are independently generated, encrypted in PEM/PKCS8 format using distinct passphrases and stored outside the repository. Public keys are fixed administrative trust anchors, with key type and duplicate-key checks on registry loading. The application does not trust public keys supplied with policy submissions. Cryptographic origin authentication means possession of an authorised key, conditional on the integrity of its provisioning and custody.
+
+The author and approver are simulated by one developer. Real separation of human duties, operating-system isolation, hardware-backed key custody, rotation, revocation and policy management identity lifecycle are not implemented. The project uses a standardised post-quantum signature algorithm; it does not claim formal FIPS module validation. The security of the authorisation process still depends on protection of private keys, passphrases, public trust anchors and trusted executable/configuration files.
+
+### Submission and model input boundary
+
+The author signature binds a canonical manifest containing the policy identifier, version, SHA-384 document hash and submission purpose. Verification reconstructs the manifest from the actual source bytes and independently checks the trusted author key and signing context. Submission decoding rejects malformed envelopes, duplicate JSON fields and invalid signature encoding or size. The policy management implementation currently supports the POL-001 document template.
+
+An authenticated document can still be misleading, incorrect or contain indirect prompt injection. It is treated as source data by the extraction model, which receives a constrained JSON schema and no tools. Only a cryptographically verified document is sent to the model. Its output remains untrusted until the application validates the structure, required values, types and consistency. Policy identity and version are obtained from the verified manifest, not from model output. Missing or ambiguous extracted values are rejected by the deterministic validator. Model refusal or an incomplete response prevents candidate generation. External model processing must be subject to document classification and supplier/data-handling requirements in a real deployment.
+
+### Independent human approval and integrity
+
+The approver reviews the authenticated document and proposed JSON independently of the LLM, explicitly confirms approval and unlocks the approver signing key. The signed approval manifest binds the exact original document, author submission and extracted candidate bytes. A separate ML-DSA context distinguishes submission from approval. An author key cannot authenticate approval and vice versa.
+
+Verification checks the author submission, candidate structure and version/identifier consistency again. The human approval interface signs the same in-memory artefact snapshots used for review and escapes non-ASCII and control characters in displayed document text. These controls reduce post-review substitution and terminal manipulation risks but do not prove that the human reviewer performed a complete or correct review.
+
+A valid signature alone does not establish semantic correctness or eligibility for activation. The approved release must also satisfy the current application state and version progression checks.
+
+### Activation, consistency and fail-closed startup
+
+The initial version 1.0 was signed and independently approved before provisioning. There is no unsigned baseline exception or hard-coded integrity hash in the active policy validator.
+
+The normal activation path verifies current and proposed signed releases, rejects replay or a version that is not newer, and holds the same exclusive file-based lock used by the normal agent entry point. Before file updates, an activation marker is created. The individual files are replaced atomically but are not one atomic filesystem transaction. Active policy evidence is verified after replacement; the marker is removed only on success. Interruption blocks startup and subsequent activation; administrative recovery is required. A valid signed package does not bypass the lock or version progression check.
+
+At normal startup, `main.py` acquires the lock, checks for an incomplete activation, verifies the document, JSON and both signatures, then authenticates the demonstration identity and builds the RAG index. Staged and pending policies are outside the active knowledge base. The interactive agent cannot be started or normally updated concurrently through these cooperating entry points. Git line-ending conversion is disabled for signed active artefacts.
+
+The lock is a cooperative single-machine mechanism, not an access-control mechanism. Forced termination can leave a stale lock. A privileged local attacker who can replace the entire trusted deployment, keys and state can defeat local rollback protection; production requires protected monotonic version state and audit evidence. Direct development calls to the agent or index builder do not automatically inherit the `main.py` startup controls.
+
+### Security evidence
+
+The seven policy management test groups contain 56 passing automated tests; a combined run with eight existing RBAC integration tests passed 64/64. Tests independently exercise wrong-role signatures, tampered artefacts, unauthenticated submissions not reaching the LLM, invalid extraction, duplicate trusted key rejection, lock contention, simulated interrupted activation and replay/rollback rejection.
+
+A live update of POL-001 from version 1.0 to 1.1 produced a signed approved document and JSON with minimum age 22. A rebuilt RAG index returned the new minimum age; deterministic enforcement rejected age 21 and restricted age 22. A live concurrent activation attempt and repeated activation were rejected. These demonstrate specific tested controls, not comprehensive adversarial assurance.
+
+For implementation details, operational procedures and full limitations, see [Secure Policy Management](policy_management.md) and [Experimental Evaluation](evaluation.md).
+
 ## Agent Execution Security
 
 The application enforces:
@@ -389,9 +444,11 @@ The prompt also requests reported-status labels and verification flags. Live tes
 
 - High-confidence OCR errors and undetected currency symbols remain possible.
 
-- Policy configuration validation does not establish authenticity or prevent unauthorised modification.
+- Structural validation alone does not establish policy authenticity. The normal interactive startup now verifies the active POL-001 document, structured configuration and both signatures against trusted public keys. This does not authenticate other RAG documents or protect a deployment whose trust anchors and active evidence are compromised.
 
-- Structured eligibility policy and explanatory documents are not automatically synchronised.
+- Structured eligibility policy and its explanatory document are synchronised by controlled offline signed activation and verified restart. Automatic background index rebuilding, concurrent snapshot updates and a single atomic release transaction are not implemented.
+
+- Cryptographic origin and integrity do not establish correct or complete extraction. Authorised documents may contain malicious or conflicting content; independent human approval and further adversarial evaluation remain necessary.
 
 - SQLite read-only connections do not provide operating-system isolation or native role-based record-level security.
 
@@ -431,6 +488,10 @@ The prompt also requests reported-status labels and verification flags. Live tes
 
 - Dependency auditing and clean-environment reproducibility require further evaluation.
 
+- Policy management requires independently authorised administrative key custody, protected trust anchors, key rotation and revocation, secure monotonically increasing version state and durable audit logs for production. The developer currently controls both demonstration signing keys.
+
+- The cooperative application lock and activation marker support offline coordination and fail-closed detection. Stale-lock and interrupted-activation recovery are manual; automatic rollback and live policy switching are not implemented. Startup and administrative exceptions may display tracebacks and local paths; the existing generic enquiry error handling does not cover those paths.
+
 ## Planned Security Evaluation
 
 Future development will investigate:
@@ -443,7 +504,7 @@ Future development will investigate:
 
 - Knowledge base poisoning.
 
-- Conflicting policy information.
+- Conflicting policy information, malicious but correctly signed policy content and extraction integrity beyond the implemented policy schema.
 
 - External information source trust.
 
@@ -463,12 +524,14 @@ Future development will investigate:
 
 The project is an educational and research-oriented prototype.
 
-Successful deterministic tests and live experiments establish the observed behaviour of individual controls under tested conditions. RBAC and the customer-specific retrieval path demonstrate application-controlled access enforcement that does not depend on prompt compliance, but do not establish production authentication or comprehensive disclosure prevention. They do not establish that the overall system is secure against all adversarial inputs or suitable for production deployment.
+Successful deterministic tests and live experiments establish the observed behaviour of individual controls under tested conditions. RBAC and the customer-specific retrieval path demonstrate application-controlled access enforcement that does not depend on prompt compliance, but do not establish production authentication or comprehensive disclosure prevention. The signed policy management workflow extends this principle to document provenance, independent approval and controlled activation; it does not prove comprehensive corpus integrity or production-grade key management. They do not establish that the overall system is secure against all adversarial inputs or suitable for production deployment.
 
 ## Related Documentation
 
 - [System architecture](architecture.md)
 
 - [Experimental evaluation](evaluation.md)
+
+- [Secure Policy Management](policy_management.md)
 
 - [Project overview](../README.md)

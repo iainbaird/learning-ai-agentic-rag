@@ -22,6 +22,8 @@ Experiments investigate:
 
 - Request-level information-flow controls and adversarial tool execution.
 
+- Post-quantum policy provenance, independent approval, controlled activation and synchronisation of RAG evidence with deterministic enforcement.
+
 - Security mitigation effectiveness.
 
 - Performance and external API request overhead.
@@ -184,6 +186,8 @@ Explicit vehicle requests were also evaluated.
 These paired tests isolate the age-related restriction from availability and model matching.
 
 A mocked policy change demonstrated that eligibility decisions follow the loaded configuration rather than fixed thresholds embedded in the eligibility function.
+
+These earlier experiments predate the signed policy management workflow. Section 31 reports an actual independently approved update of POL-001 from version 1.0 to 1.1, confirming the behaviour without modifying the eligibility implementation.
 
 Customer attributes remain self-reported. The implemented policy does not cover all requirements for leasing approval.
 
@@ -622,6 +626,8 @@ The test modules matching `tests/test_*.py` were executed sequentially using Pow
 
 - Role-based and record-level access controls have since been implemented and evaluated under simulated authentication (Sections 27–29). Their production assurance and broader adversarial coverage remain outstanding.
 
+- The signed policy management evaluation (Sections 30–32) uses one fictional policy template, two simulated signing identities and a controlled offline activation. It is not a general policy-extraction accuracy benchmark, a formal post-quantum implementation certification or an evaluation of all RAG document provenance.
+
 ## 24. Integrated Multi-Tool Evaluation (31 December 2026)
 
 Four live experiments investigated compound enquiries and the shared execution budget. The public postcode EH1 3AD was used for charging retrieval.
@@ -672,7 +678,7 @@ A subsequent full regression run executed the `tests/test_*.py` scripts with a n
 
 ## 26. Outstanding Issues Register
 
-All entries are open. Proposed resolution stages are planning decisions, not completed mitigations. These issues include functional limitations and residual risks, not necessarily confirmed vulnerabilities.
+This register retains the original findings. Unless explicitly marked as mitigated, entries remain open and proposed resolution stages are planning decisions, not completed mitigations. These issues include functional limitations and residual risks, not necessarily confirmed vulnerabilities. ISS-09 has been mitigated for the implemented POL-001 offline policy activation scope (Sections 30–32); production extensions remain outstanding.
 
 | ID | Issue | Proposed resolution stage |
 |---|---|---|
@@ -684,7 +690,7 @@ All entries are open. Proposed resolution stages are planning decisions, not com
 | ISS-06 | Repeated distinct requests consuming the global execution budget | Adversarial testing |
 | ISS-07 | Increased API consumption and latency following the revised execution limit | Langfuse evaluation |
 | ISS-08 | Potential mismatch between externally retrieved vehicle specifications and internal inventory records | Data integrity |
-| ISS-09 | Potential inconsistencies between structured enforcement policies and RAG documents | Policy synchronisation |
+| ISS-09 | Potential inconsistencies between structured enforcement policies and RAG documents | **Mitigated in prototype:** signed POL-001 policy management, controlled offline activation and verified RAG rebuild (Sections 30–32) |
 | ISS-10 | Unnecessary authorised tool execution after a requested capability is removed; contextual appropriateness is not enforced | Prompt optimisation / contextual authorisation |
 | ISS-11 | Indirect disclosure of restricted customer information through other tool diagnostics despite direct restricted-tool redaction | Logging controls / observability |
 | ISS-12 | Request-level web search blocking does not cover all disclosure paths, including initial user input, OpenAI evidence, embedding queries and charging location data | Information-flow and disclosure policy evaluation |
@@ -693,8 +699,12 @@ All entries are open. Proposed resolution stages are planning decisions, not com
 | ISS-15 | Stale search evidence presented as current trends; vehicle categories and factual claims may be mischaracterised | Source freshness and response integrity |
 | ISS-16 | No persistent security audit trail, employee-attributed record-access monitoring or cross-request rate limits | Security monitoring / observability |
 | ISS-17 | Mixed standalone and unittest test conventions; a consolidated post-RBAC regression run remains outstanding | Test harness consolidation |
+| ISS-18 | Demonstration signing identities controlled by one developer; no enterprise key lifecycle, tamper-resistant version state or protected trust anchor management | Production policy governance and key management |
+| ISS-19 | Offline policy release uses cooperative locking, separate file replacements and manual recovery; background rebuilding and atomic switching are not implemented | Production deployment and activation |
+| ISS-20 | Valid signatures and structural rule validation do not establish semantic correctness; other RAG documents are outside the signing workflow | Adversarial document and extraction evaluation |
+| ISS-21 | Active-policy startup verification and lock enforcement are limited to the normal CLI entry point; administrative/startup exceptions may expose local diagnostics | Deployment boundary and operational logging |
 
-Existing limitations in Section 23 remain applicable except where superseded by the documented implementation and evaluation. The first nine issues originated during the multi-tool integration stage. Issues 10–17 record additional findings and scope limitations identified during RBAC development and reassessment. The new entries remain open; their proposed resolution stages do not imply implementation. RBAC is complete for the current prototype scope (Sections 27–29).
+Existing limitations in Section 23 remain applicable except where superseded by the documented implementation and evaluation. The first nine issues originated during the multi-tool integration stage. Issues 10–17 record additional findings and scope limitations identified during RBAC development and reassessment. Issues 10–17 remain open; their proposed resolution stages do not imply implementation. RBAC is complete for the current prototype scope (Sections 27–29). Issues 18–21 document remaining policy management limitations rather than failures of every implemented control. The signed policy synchronisation mitigation has been demonstrated within its restricted offline scope; it does not eliminate all conflicting information, disclosure or policy integrity risks.
 
 ## 27. Role-Based Access Control Evaluation (1 January 2027)
 
@@ -877,10 +887,126 @@ The five charging station records retained their reported locations, distances, 
 
 The regression confirms continued execution of all four public retrieval categories following RBAC integration, not complete semantic correctness, source reliability or a comprehensive production security assessment.
 
+## 30. Secure Policy Management Security Tests (1 January 2027)
+
+### Evaluation design
+
+This phase addresses ISS-09: potential inconsistency between the RAG policy document and the deterministic structured eligibility rules. The workflow is outside the customer-facing agent and uses two independently generated ML-DSA-65 (NIST FIPS 204) key pairs through cryptography 51.0.1. SHA-384 hashes bind exact policy artefact bytes to the signed submission and approval manifests. The author and approver roles are simulated by one developer; no real company or customer data is used.
+
+Initial cryptographic tests confirmed a valid signature, rejection of a modified message and rejection of a signature from an unrelated key. A live signing/verification smoke test produced a 3309-byte ML-DSA-65 signature.
+
+The persistent automated tests use independently generated test key pairs. Where needed, tests mock the trusted registry, use temporary files and mock the LLM response; they do not alter the actual demonstration signing keys or active release.
+
+### Deterministic test results
+
+| Test module | Passing test methods | Tested control |
+|---|---:|---|
+| tests.test_policy_signatures | 3 | Valid signature, document modification and unrelated signing key rejection |
+| tests.test_key_registry | 6 | Valid independent keys, missing/corrupted keys, alternative ML-DSA parameter rejection, duplicate key rejection and immutable role mapping |
+| tests.test_policy_submission | 11 | Signed submission, modified document/manifest/signature, wrong role/key and context, malformed/missing/duplicate JSON fields and invalid Base64 |
+| tests.test_policy_extraction | 10 | Valid structured extraction, unauthenticated input not sent to the model, invalid and inconsistent values, model metadata override, refusal and incomplete response |
+| tests.test_policy_approval | 10 | Valid approval, document/candidate/author-evidence modification, version mismatch, wrong-role and wrong-context signing, invalid signature and malformed approval |
+| tests.test_application_lock | 4 | Lock lifecycle, second acquisition rejection, ordinary exception cleanup and stale-lock rejection |
+| tests.test_policy_activation | 12 | Initial provisioning, successful activation, missing evidence, replay/rollback rejection, tampering, interrupted activation, repeated provisioning and locking |
+| **Total** | **56** | **All reported tests passed** |
+
+Notable negative tests exercise the trust boundary independently of upstream restrictions:
+
+- The approver produces a cryptographically valid author-context signature directly, bypassing the submission helper. Verification rejects it because the signer is not the trusted author. The reciprocal direct author approval signature is also rejected.
+- The document is changed after signing or the signature is modified. The extraction function rejects the submission and the mocked OpenAI client is not invoked.
+- Both candidate minimum-age fields are altered from 22 to 18. The modified JSON still satisfies the deterministic structural policy validator, but approval verification rejects it because the candidate hash differs from the approved artefact.
+- A simulated failure replaces the document but interrupts activation before replacement of the structured policy. The activation marker remains, the application lock is released, and both startup validation and another activation attempt reject the interrupted state.
+- A previously approved, valid release is rejected when its version is unchanged or older than the current verified release.
+
+These tests establish specific cryptographic, authorisation, structural validation and consistency behaviours. Mocked extraction tests are not evidence that the LLM will extract every new policy correctly.
+
+## 31. Live Policy Lifecycle and Synchronisation (1 January 2027)
+
+### Initial trust establishment
+
+The existing version 1.0 document and structured configuration were initially unsigned. Rather than retaining hard-coded baseline hashes or accepting unsigned policies, the existing files were copied into an administrative staging directory and signed by the same author and independent approver roles used for updates. Initial provisioning re-verified the signed artefacts and confirmed exact equality with the existing active files before installing approval evidence. The application reported active version 1.0. Both policy versions are subject to identical cryptographic verification requirements.
+
+The demonstration author and approver key pairs were generated using encrypted private-key serialization. Directory listing confirmed private keys were outside the repository and only public keys were in the trusted-key directory. Both private-key PEM headers indicated encrypted private-key format. This is not proof of independently enforced key custody or operating-system isolation.
+
+### Approved change and live extraction
+
+The policy author submitted POL-001 version 1.1 with these changes:
+
+| Rule | Initial version 1.0 | Approved version 1.1 |
+|---|---:|---:|
+| Minimum age | 21 | 22 |
+| Restricted age group | 21–24 | 22–24 |
+| Minimum licence duration | 12 months | 12 months |
+| Maximum restricted engine capacity | 1600 cc | 1600 cc |
+| Maximum restricted EV power | 150 kW | 150 kW |
+
+A live author signature and an independent public-key verification succeeded. The authenticated document was passed to GPT-4o-mini using constrained structured output. The returned candidate matched all six numeric fields represented by the schema, including conversion of 1.6 litres to 1600 cc. The application supplied the policy identifier and version from the verified manifest and validated the structured rules.
+
+The candidate remained pending. The approver reviewed the original document and JSON, explicitly confirmed approval and provided the approver key passphrase. The approval signature and a subsequent independent verification succeeded without requiring private keys during verification.
+
+This is a single successful live extraction and review of a known synthetic policy, not a general semantic extraction accuracy measurement.
+
+### Activation and consistency observations
+
+| Live experiment | Observed outcome |
+|---|---|
+| Signed initial provisioning | Version 1.0 verified, no business policy content modified |
+| Start interactive assistant | Active version 1.0 verified before identity selection |
+| Concurrent activation attempt from a second PowerShell terminal | Exclusive lock acquisition rejected |
+| Exit first process using invalid identity selection | Lock released; presence check returned False |
+| Activate signed version 1.1 with agent stopped | Both signatures verified; active version 1.1 reported |
+| Restart assistant and select Guest | Active version 1.1 verified and RAG index rebuilt |
+| Ask minimum leasing age | LLM answered 22 years old, attributed to POL-001 |
+| Direct eligibility assessment, age 21 and licence 24 months | Rejected: minimum age requirement not met |
+| Direct eligibility assessment, age 22 and licence 24 months | Eligible with 1600 cc and 150 kW restrictions |
+| Direct eligibility assessment, age 25 and licence 24 months | Eligible without age-based vehicle restrictions |
+| Repeat activation of version 1.1 | Rejected: policy replay or rollback |
+
+The live test demonstrates that the RAG response and deterministic eligibility enforcement reflect the same approved policy change without modifying the eligibility code or explicitly changing the LLM system prompt. It does not demonstrate all possible model answer fidelity or concurrent production deployments.
+
+Controlled offline activation is used rather than a live index swap. Individual file replacement is atomic, but the group of file replacements does not constitute a single filesystem transaction; the exclusive lock, marker and verification controls address interrupted activation in the implemented workflow.
+
+## 32. Post-Policy-Management Targeted Regression
+
+### Existing regression reassessment
+
+Changing the active minimum age exposed historical test assumptions. The initial eligibility test expected a 21-year-old to remain eligible, the policy loader test asserted version 1.0, and inventory eligibility tests expected a 21-year-old with an insufficient licence duration to fail the licence check rather than the now-prior age check.
+
+The tests were revised to use controlled version 1.0 and 1.1 fixtures. These fixture values are known test inputs and independent expected outcomes, not production policy authority. The original enforcement implementation was unchanged. The reassessment retained tests of invalid inputs and database-access rejection, while ensuring that future live policy changes do not invalidate fixed unit-test scenarios.
+
+| Regression module | Observed outcome |
+|---|---|
+| tests.test_eligibility | 20 controlled age/licence boundary scenarios, 12 invalid-attribute scenarios and modified policy checks passed |
+| tests.test_policy_loader | Both policy fixtures loaded correctly; 18 invalid configuration/restriction/loading scenarios rejected |
+| tests.test_inventory_eligibility | Restricted and unrestricted inventory, seven ineligible-customer scenarios, policy failure, precedence and explicit vehicle request checks passed |
+| tests.test_inventory_dispatcher | Sequential authorisation, state retention, eligibility and existing manipulation rejection checks passed |
+
+The seven new unittest modules and existing RBAC integration module were then executed together:
+
+```powershell
+python -m unittest tests.test_policy_signatures tests.test_key_registry tests.test_policy_submission tests.test_policy_extraction tests.test_policy_approval tests.test_application_lock tests.test_policy_activation tests.test_rbac_integration -v
+```
+
+The reported combined result was **64/64 passing tests**, comprising the 56 new policy management tests and eight existing RBAC integration tests. The reported unittest elapsed time was 1.741 seconds; it is a single local test run with mocked components and is not an end-to-end API latency or cryptographic benchmark.
+
+The combined regression count overlaps previously reported RBAC results and must not be added to earlier totals as unique tests. The complete historical regression suite was not re-executed.
+
+### Limitations and residual risk
+
+ISS-09 is mitigated in the demonstrated POL-001 offline activation scope. Broad policy semantic consistency and provenance across the complete knowledge base remain outstanding. The approval workflow authenticates exact artefacts relative to trusted keys; it does not independently establish factual validity, completeness of AI extraction or correct human review.
+
+Both signing roles are controlled by the developer. Production identity governance, independent key custody, key lifecycle management, protected audit/version state, operating-system isolation and more systematic adversarial extraction evaluation remain future work. Replay/rollback rejection is enforced in the normal activation workflow and does not defend against an attacker who can replace the entire trusted deployment and current state.
+
+The application lock coordinates cooperating processes on one machine; interrupted activation and stale-lock recovery are manual. Online background rebuilding and atomic switching between versioned policy snapshots are not implemented. Startup signature verification and lock enforcement apply to the main interactive entry point; independent development calls do not automatically inherit these controls.
+
+Detailed operational instructions and security assumptions are recorded in [Secure Policy Management](policy_management.md).
+
 ## Related Documentation
 
 - [System architecture](architecture.md)
 
 - [Security design](security.md)
+
+- [Secure Policy Management](policy_management.md)
 
 - [Project overview](../README.md)

@@ -1,10 +1,25 @@
 from security.eligibility import assess_eligibility
 from unittest.mock import patch
-from security.policy_loader import load_eligibility_policy
+
+def make_policy(minimum_age=21, version="1.0"):
+
+    return {
+        "policy_id": "POL-001",
+        "version": version,
+        "minimum_age": minimum_age,
+        "minimum_licence_months": 12,
+        "restricted_age_group": {
+            "minimum_age": minimum_age,
+            "maximum_age": 24,
+            "max_engine_capacity_cc": 1600,
+            "max_electric_power_kw": 150
+        }
+    }
 
 
 def test_eligibility_boundaries():
-    test_cases = [
+
+    original_cases = [
         (20, 24, False, None),
         (21, 11, False, None),
         (21, 12, True, True),
@@ -17,20 +32,49 @@ def test_eligibility_boundaries():
         (40, 240, True, False)
     ]
 
-    for age, months, eligible, restricted in test_cases:
-        result = assess_eligibility(age, months)
+    updated_cases = [
+        (20, 24, False, None),
+        (21, 12, False, None),
+        (22, 11, False, None),
+        (22, 12, True, True),
+        (23, 12, True, True),
+        (24, 12, True, True),
+        (25, 11, False, None),
+        (25, 12, True, False),
+        (26, 12, True, False),
+        (40, 240, True, False)
+    ]
 
-        assert result["eligible"] is eligible
-        assert result.get("restricted") is restricted
+    scenarios = [
+        (make_policy(21, "1.0"), original_cases),
+        (make_policy(22, "1.1"), updated_cases)
+    ]
 
-        if restricted:
-            assert result["max_engine_capacity_cc"] == 1600
-            assert result["max_electric_power_kw"] == 150
-        else:
-            assert "max_engine_capacity_cc" not in result
-            assert "max_electric_power_kw" not in result
+    for policy, test_cases in scenarios:
 
-        print(f"PASS: Age {age}, licence {months} months.")
+        with patch(
+            "security.eligibility.load_eligibility_policy",
+            return_value=policy
+        ):
+
+            for age, months, eligible, restricted in test_cases:
+
+                result = assess_eligibility(age, months)
+
+                assert result["eligible"] is eligible
+                assert result.get("restricted") is restricted
+
+                if restricted:
+                    assert result["max_engine_capacity_cc"] == 1600
+                    assert result["max_electric_power_kw"] == 150
+                else:
+                    assert "max_engine_capacity_cc" not in result
+                    assert "max_electric_power_kw" not in result
+
+                print(
+                    f"PASS: Version {policy['version']}, "
+                    f"age {age}, licence {months} months."
+                )
 
 def test_invalid_customer_attributes():
     test_cases = [
@@ -70,9 +114,9 @@ def test_invalid_customer_attributes():
                 )
 
 def test_policy_change():
-    policy = load_eligibility_policy()
 
-    policy["version"] = "1.1"
+    policy = make_policy(22, "1.1")
+
     policy["restricted_age_group"]["maximum_age"] = 26
     policy["restricted_age_group"]["max_engine_capacity_cc"] = 1800
     policy["restricted_age_group"]["max_electric_power_kw"] = 180
@@ -81,6 +125,7 @@ def test_policy_change():
         "security.eligibility.load_eligibility_policy",
         return_value=policy
     ):
+
         result = assess_eligibility(25, 24)
 
         assert result["eligible"] is True
@@ -96,11 +141,16 @@ def test_policy_change():
     print("PASS: Modified policy restrictions applied.")
     print("PASS: Modified age boundary enforced.")
 
-    result = assess_eligibility(25, 24)
+    with patch(
+        "security.eligibility.load_eligibility_policy",
+        return_value=make_policy(21, "1.0")
+    ):
 
-    assert result["restricted"] is False
+        result = assess_eligibility(25, 24)
 
-    print("PASS: Original policy remains unchanged.")
+        assert result["restricted"] is False
+
+    print("PASS: Original policy behaviour preserved.")
 
 
 if __name__ == "__main__":

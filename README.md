@@ -36,6 +36,7 @@ but how its capabilities can be controlled, secured and evaluated.
 - Establish application-controlled trust boundaries.
 - Minimise unnecessary information disclosure.
 - Implement controlled access to internal and external resources.
+- Establish authenticated, independently approved policy updates outside the agent.
 - Evaluate security controls through practical experimentation.
 - Identify limitations and assess mitigation effectiveness.
 
@@ -112,6 +113,11 @@ Individual controls are implemented across the dispatcher,
 retrieval tools and agent orchestration. The trusted session remains
 within the application; the LLM receives permitted tool definitions
 and authorised, minimised retrieval results, not the session object.
+
+Policy management is a separate administrative workflow. The normal
+application entry point verifies the signed active eligibility policy
+and acquires a shared application lock before authentication and RAG
+index construction. Policy management is not exposed as an agent tool.
 
 ---
 
@@ -312,6 +318,60 @@ the LLM requests actions; the application independently validates and
 authorises them. It is not a complete Zero Trust Architecture.
 Authentication is simulated and no real customer data should be used.
 
+### 7. Signed Policy Management and Controlled Activation
+
+A separate administrative workflow keeps the human-readable eligibility
+policy used by RAG consistent with the structured JSON rules enforced
+by the application.
+
+- Independent policy author and approver key pairs use ML-DSA-65
+  (NIST FIPS 204), through Python cryptography 51.0.1.
+- Private signing keys are encrypted and kept outside the repository.
+  Administratively provisioned public keys establish the trusted roles.
+- The author signs a manifest binding the original policy document,
+  identifier, version and submission purpose.
+- Only a verified submission reaches AI-assisted extraction. The model
+  has no tools or signing keys; its structured output is independently
+  validated. Policy identity and version come from the verified manifest.
+- An independent approver reviews the original document and extracted
+  JSON, explicitly approves them and signs a manifest binding the exact
+  original document, author submission and candidate rules.
+- Activation re-verifies both signatures, rejects older or already-active
+  versions, and uses an exclusive application lock and an activation marker
+  to prevent inconsistent startup during an incomplete update.
+- Startup verifies the signed active policy and rebuilds the RAG index.
+  Unapproved documents remain outside the active knowledge base.
+
+The initial version 1.0 was signed and approved during provisioning,
+rather than introducing hard-coded hashes or an unsigned-policy exception.
+The approved version 1.1 is now active. No eligibility enforcement code
+or LLM system-prompt change was required to update the minimum age.
+
+```mermaid
+flowchart TD
+    AU[Policy Author] --> SU[Signed Submission]
+    SU --> VE[Verify Author and Document]
+    VE --> EX[Constrained AI Extraction]
+    EX --> VA[Deterministic Validation]
+    VA --> AP[Independent Human Approver]
+    AP --> AS[Signed Approval]
+    AS --> AC[Offline Activation and Verification]
+    AC --> RD[Approved RAG Document]
+    AC --> JP[Approved Structured Policy]
+    RD --> ST[Verified Startup and Index Rebuild]
+    JP --> ST
+```
+
+This is a single-machine maintenance-window demonstration, not a live
+policy switching architecture. The two policy files and approval evidence
+are individually replaced, not committed in a single filesystem transaction.
+An incomplete activation fails closed. Administrative recovery is manual.
+The two signing identities are simulated by the developer; production
+requires independent key custody and protected trust anchors.
+
+See [Secure Policy Management](docs/policy_management.md) for the full
+workflow, observed test evidence, operating instructions and limitations.
+
 ---
 
 ## Security by Design
@@ -339,6 +399,10 @@ The project is structured around four core security principles.
 | Unauthorised database modification | Read-only database connection |
 | Excessive information disclosure | Bounded retrieval and restricted output fields |
 | Eligibility bypass | Application-enforced structured policy |
+| Unauthorised policy submission | Trusted author ML-DSA-65 signature and SHA-384 document binding |
+| Unapproved or tampered extracted rules | Deterministic validation and independent approver signature binding the exact artefacts |
+| Inconsistent active policies | Shared application lock, activation marker, startup verification and index rebuild |
+| Policy replay or downgrade through activation | Verified current policy and strictly increasing numeric version |
 | Search criteria manipulation | Application-controlled search state |
 | Uncontrolled agent execution | Tool-call limits and duplicate detection |
 | External disclosure of personal information | Query inspection and rejection |
@@ -378,6 +442,8 @@ deterministic tests and practical experiments.
 | RBAC unit and integration tests | **69/69** test methods; **91/91** individual scenarios including subtests |
 | Live RBAC and functionality experiments | **10** scenarios; primary access-control outcomes satisfied |
 | Post-RBAC targeted regression | **8** scripts completed, including one live multi-tool run with known response limitations |
+| Policy management security | **56/56** automated tests; **64/64** combined with eight existing RBAC integration tests |
+| Live policy synchronisation | Approved POL-001 version 1.1 activated; RAG and deterministic eligibility both reflect minimum age 22 |
 
 ### External Search Integration
 
@@ -554,6 +620,50 @@ suite has not been run.
   production authentication, record-access monitoring and comprehensive
   adversarial evaluation remain outstanding.
 
+### Post-Quantum Policy Management Evaluation (1 January 2027)
+
+| Test component | Passing test methods |
+|---|---:|
+| Cryptographic signatures | 3 |
+| Trusted key registry | 6 |
+| Author submission | 11 |
+| AI-assisted policy extraction | 10 |
+| Independent approval | 10 |
+| Application lock | 4 |
+| Policy activation | 12 |
+| **Total** | **56** |
+
+All 56 new tests and eight existing RBAC integration tests passed in
+a combined run. Existing eligibility, policy loader, inventory eligibility
+and inventory dispatcher regression scripts also passed. The eligibility
+and policy loader tests now use controlled policy fixtures rather than
+assuming a particular live policy version.
+
+The live workflow authenticated and approved version 1.0 for initial
+provisioning, then extracted, approved and activated version 1.1.
+The minimum leasing age changed from 21 to 22, and the restricted age
+range changed from 21–24 to 22–24. The LLM returned 22 after restart;
+deterministic eligibility rejected age 21, restricted age 22 and
+removed age-based restrictions at age 25. The activation lock prevented
+a simultaneous activation attempt, and a repeated activation of version
+1.1 was rejected.
+
+Tests also reject modifications that still pass structural validation,
+signatures from the wrong role, unauthenticated input before LLM
+extraction and simulated interrupted activation. These are targeted
+security and regression results, not a full re-run of all historical tests.
+
+The workflow does not provide enterprise identity or key lifecycle
+management, tamper-resistant version state, complete audit logging,
+automatic crash recovery, live atomic version switching or independent
+semantic assurance of model-extracted rules. Normal startup protection
+applies to the `main.py` entry point; standalone development calls
+do not automatically acquire the application lock. A local attacker
+able to replace the entire trusted deployment is outside the demonstrated
+rollback protection boundary. Formal FIPS module validation is not claimed.
+
+See [Secure Policy Management](docs/policy_management.md).
+
 ### Known EV Charging Limitations
 
 - Provider data may be stale, incomplete or inaccurate; neither
@@ -593,7 +703,8 @@ maintained in the
 | External unstructured information | Tavily API |
 | External structured information | Postcodes.io / Open Charge Map API |
 | HTTP retrieval | requests |
-| Policy configuration | JSON |
+| Policy configuration | Signed JSON and authenticated RAG document |
+| Policy signatures | ML-DSA-65 (NIST FIPS 204), Python cryptography 51.0.1; SHA-384 artefact hashes |
 | Security testing | Python / unittest.mock |
 | Version control | Git / GitHub |
 
@@ -610,6 +721,7 @@ evaluation.
 | [System Architecture](docs/architecture.md) | Technical implementation, retrieval pipelines, trusted sessions, RBAC and eligibility enforcement |
 | [Security Design](docs/security.md) | Trust boundaries, threat analysis, authorisation, security controls and known limitations |
 | [Experimental Evaluation](docs/evaluation.md) | Experimental methodology, observed results and mitigation effectiveness |
+| [Secure Policy Management](docs/policy_management.md) | Post-quantum signatures, trust anchors, AI extraction, independent approval, controlled activation and evaluation |
 
 ---
 
@@ -711,6 +823,12 @@ credentials or production database files to source control.
 python main.py
 ```
 
+Startup first verifies the committed active policy and its author and
+approver signatures. The committed public keys and approval evidence
+allow a configured clone to verify the demonstration policy; private
+signing keys are not required to run the assistant.
+Git attributes preserve the exact bytes of the signed active artefacts.
+
 Choose a predefined demonstration identity:
 
 | Selection | Role | Associated customer |
@@ -731,6 +849,33 @@ change identities. The knowledge index is built once per application
 startup. Each enquiry is processed independently, with no prior enquiry
 messages retained in the LLM context. Authentication is simulated
 and is for demonstration only.
+
+### Administrative Policy Management Demonstration
+
+Authorised administrators with the separately provisioned signing keys
+can stage a newer policy at `policy_management/pending/eligibility.txt`,
+then run:
+
+```powershell
+python -m policy_management.submit_policy
+python -m policy_management.extract_policy
+python -m policy_management.approve_policy
+```
+
+Stop the assistant before activating the independently approved policy:
+
+```powershell
+python -m policy_management.activate_policy
+python main.py
+```
+
+Initial provisioning, key management, pending directory housekeeping and
+administrative recovery are described in
+[Secure Policy Management](docs/policy_management.md). A fresh clone can
+verify the signed sample release, but cannot sign new policies without
+trusted signing keys and an appropriate administrative provisioning process.
+The private demo keys are not distributed. Do not generate replacement
+keys or overwrite the trust anchors merely to bypass verification.
 
 ### Multi-Tool Integration Demonstration
 
@@ -796,8 +941,14 @@ customer database to be populated. Other existing test modules use
 standalone script entry points; unittest discovery alone does not
 execute those scripts.
 
-Additional test modules are documented in the experimental
-evaluation.
+Run the policy management security tests and RBAC integration regression:
+
+```powershell
+python -m unittest tests.test_policy_signatures tests.test_key_registry tests.test_policy_submission tests.test_policy_extraction tests.test_policy_approval tests.test_application_lock tests.test_policy_activation tests.test_rbac_integration -v
+```
+
+Additional test modules and targeted results are documented in the experimental
+evaluation and [Secure Policy Management](docs/policy_management.md).
 
 ---
 
@@ -837,7 +988,9 @@ evaluation.
 - [x] Trusted session identity and record-level customer authorisation
 - [x] Request-level web search restriction after customer retrieval
 - [x] Targeted RBAC security and regression evaluation
-- [ ] Structured policy and knowledge document synchronisation
+- [x] Structured policy and knowledge document synchronisation (signed, controlled offline activation)
+- [x] ML-DSA-65 author and independent approver signatures, constrained AI extraction and verified activation
+- [ ] Production key lifecycle management, protected audit/version state and online policy snapshot switching
 - [ ] Prompt optimisation and evaluation
 - [ ] Langfuse observability and evaluation
 

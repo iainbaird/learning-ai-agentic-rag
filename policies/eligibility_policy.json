@@ -1,10 +1,10 @@
 {
     "policy_id": "POL-001",
-    "version": "1.0",
-    "minimum_age": 21,
+    "version": "1.1",
+    "minimum_age": 22,
     "minimum_licence_months": 12,
     "restricted_age_group": {
-        "minimum_age": 21,
+        "minimum_age": 22,
         "maximum_age": 24,
         "max_engine_capacity_cc": 1600,
         "max_electric_power_kw": 150

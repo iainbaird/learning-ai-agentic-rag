@@ -15,3 +15,14 @@ storage/
 *.log
 data/inventory.db
 data/customers.db
+
+# Policy management staging directories
+/policy_management/baseline/
+/policy_management/pending/
+
+# Policy activation runtime state
+/policies/.application.lock
+/policies/.activation_in_progress
+
+# Additional protection against accidental private key commits
+*_private.pem

@@ -1,18 +1,18 @@
 Vehicle Leasing Eligibility Policy
 
 Document reference: POL-001
-Version: 1.0
+Version: 1.1
 
 All applicants must meet the following eligibility requirements:
 
-- Applicants must be at least 21 years old.
+- Applicants must be at least 22 years old.
 - Applicants must hold a valid full UK driving licence.
 - Applicants must have held their full driving licence for at least 12 months.
 - Applicants must be permanent UK residents.
 - Applicants must provide proof of identity, address and income.
 - All applications are subject to a satisfactory credit assessment.
 
-Applicants aged between 21 and 24 are restricted to vehicles with an engine capacity of 1.6 litres or less, or electric vehicles with a power output not exceeding 150 kW.
+Applicants aged between 22 and 24 are restricted to vehicles with an engine capacity of 1.6 litres or less, or electric vehicles with a power output not exceeding 150 kW.
 
 Applicants aged 25 or above are eligible for all vehicle categories, subject to availability and financial assessment.
 

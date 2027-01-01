@@ -1,0 +1,5 @@
+# Preserve exact bytes of cryptographically signed policy artefacts
+/data/eligibility.txt -text
+/policies/eligibility_policy.json -text
+/policies/active_author_submission.json -text
+/policies/active_approval.json -text

@@ -1,8 +1,12 @@
 from tools.inventory_tool import get_available_vehicles
 from unittest.mock import patch
 import json
+from tests.test_eligibility import make_policy
 
-
+@patch(
+    "security.eligibility.load_eligibility_policy",
+    new=lambda: make_policy(22, "1.1")
+)
 def test_restricted_inventory():
     result = get_available_vehicles(
         age=23,
@@ -29,7 +33,10 @@ def test_restricted_inventory():
 
     print("\nPASS: Restricted inventory correctly retrieved.")
 
-
+@patch(
+    "security.eligibility.load_eligibility_policy",
+    new=lambda: make_policy(22, "1.1")
+)
 def test_unrestricted_inventory():
     result = get_available_vehicles(
         age=25,
@@ -40,34 +47,73 @@ def test_unrestricted_inventory():
 
     print("PASS: Age-related restrictions lifted at 25.")
 
+@patch(
+    "security.eligibility.load_eligibility_policy",
+    new=lambda: make_policy(22, "1.1")
+)
 def test_ineligible_customers():
-    test_cases = [
-        (20, 24, "Minimum age requirement not met."),
-        (21, 11, "Minimum licence duration not met."),
-        (25, 11, "Minimum licence duration not met.")
+
+    age_reason = "Minimum age requirement not met."
+    licence_reason = "Minimum licence duration not met."
+
+    scenarios = [
+        (
+            make_policy(21, "1.0"),
+            [
+                (20, 24, age_reason),
+                (21, 11, licence_reason),
+                (25, 11, licence_reason)
+            ]
+        ),
+        (
+            make_policy(22, "1.1"),
+            [
+                (21, 24, age_reason),
+                (21, 11, age_reason),
+                (22, 11, licence_reason),
+                (25, 11, licence_reason)
+            ]
+        )
     ]
 
-    for age, months, reason in test_cases:
-        with patch("tools.inventory_tool.sqlite3.connect") as connect:
+    for policy, test_cases in scenarios:
 
-            result = get_available_vehicles(
-                age=age,
-                licence_months=months
-            )
+        with patch(
+            "security.eligibility.load_eligibility_policy",
+            return_value=policy
+        ):
 
-            assert result == {
-                "results": [],
-                "truncated": False,
-                "eligible": False,
-                "reason": reason
-            }
+            for age, months, reason in test_cases:
 
-            connect.assert_not_called()
+                with patch(
+                    "tools.inventory_tool.sqlite3.connect"
+                ) as connect:
 
-            print(f"PASS: Age {age}, licence {months} months rejected.")
+                    result = get_available_vehicles(
+                        age=age,
+                        licence_months=months
+                    )
+
+                    assert result == {
+                        "results": [],
+                        "truncated": False,
+                        "eligible": False,
+                        "reason": reason
+                    }
+
+                    connect.assert_not_called()
+
+                    print(
+                        f"PASS: Version {policy['version']}, "
+                        f"age {age}, licence {months} months rejected."
+                    )
 
     print("PASS: No inventory database access for ineligible customers.")
 
+@patch(
+    "security.eligibility.load_eligibility_policy",
+    new=lambda: make_policy(22, "1.1")
+)
 def test_policy_precedence():
     result = get_available_vehicles(
         fuel_type="Electric",
