@@ -14,6 +14,14 @@ from tools.ev_charging_tool import (
     find_charging_stations,
     validate_postcode
 )
+from session_context import Role, SessionContext
+from rbac_policy import is_tool_authorised
+from tools.customer_tool import (
+    get_my_lease_details,
+    get_customer_lease_details
+)
+
+
 
 ALLOWED_TOOLS = {
     "retrieve_knowledge",
@@ -21,7 +29,9 @@ ALLOWED_TOOLS = {
     "get_upcoming_vehicles",
     "get_alternative_vehicles",
     "search_web",
-    "find_charging_stations"
+    "find_charging_stations",
+    "get_my_lease_details",
+    "get_customer_lease_details"
 }
 
 INVENTORY_PARAMETERS = {
@@ -32,7 +42,6 @@ INVENTORY_PARAMETERS = {
     "max_monthly_price_pence"
 }
 
-
 def dispatch_tool(
     index: VectorStoreIndex,
     tool_name: str,
@@ -40,11 +49,25 @@ def dispatch_tool(
     inventory_state: dict | None = None,
     *,
     age: int | None = None,
-    licence_months: int | None = None
+    licence_months: int | None = None,
+    session: SessionContext | None = None
 ) -> dict:
+
+    if session is None:
+        session = SessionContext(
+            authenticated=False,
+            role=Role.GUEST
+        )
+
+    if not isinstance(tool_name, str):
+        raise ValueError("Invalid tool name.")
 
     if tool_name not in ALLOWED_TOOLS:
         raise ValueError("Tool is not permitted.")
+
+    if not is_tool_authorised(session, tool_name):
+        raise PermissionError("Tool access denied.")
+
 
     try:
         parameters = json.loads(arguments)
@@ -53,6 +76,31 @@ def dispatch_tool(
 
     if not isinstance(parameters, dict):
         raise ValueError("Arguments must be a JSON object.")
+
+    if tool_name == "get_my_lease_details":
+
+        if parameters:
+            raise ValueError("Invalid tool arguments.")
+
+        record = get_my_lease_details(session)
+
+        return {
+            "results": [record] if record is not None else []
+        }
+
+    if tool_name == "get_customer_lease_details":
+
+        if set(parameters.keys()) != {"customer_id"}:
+            raise ValueError("Invalid tool arguments.")
+
+        record = get_customer_lease_details(
+            session,
+            parameters["customer_id"]
+        )
+
+        return {
+            "results": [record] if record is not None else []
+        }
 
     if tool_name == "retrieve_knowledge":
 

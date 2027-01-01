@@ -1,7 +1,8 @@
 import json
 from openai import OpenAI
 from llama_index.core import VectorStoreIndex
-from tools.tool_definitions import TOOLS
+from tools.tool_definitions import get_authorised_tool_definitions
+from session_context import Role, SessionContext
 from tools.tool_dispatcher import dispatch_tool
 from security.source_registry import SourceRegistry
 from tools.ev_charging_tool import EV_CHARGING_DISCLAIMER
@@ -10,6 +11,12 @@ MODEL = "gpt-4o-mini"
 
 # SECURITY: Limit tool executions per user request.
 MAX_TOOL_CALLS = 5
+
+# SECURITY: Prevent restricted customer data appearing in logs.
+RESTRICTED_TOOLS = frozenset({
+    "get_my_lease_details",
+    "get_customer_lease_details"
+})
 
 def finalise_response(
     content: str,
@@ -30,8 +37,19 @@ def run_agent(
     user_query: str,
     *,
     age: int | None = None,
-    licence_months: int | None = None
+    licence_months: int | None = None,
+    session: SessionContext | None = None
 ):
+    if session is None:
+        session = SessionContext(
+            authenticated=False,
+            role=Role.GUEST
+        )
+
+    if not isinstance(session, SessionContext):
+        raise ValueError("Invalid session context.")
+
+    authorised_tools = get_authorised_tool_definitions(session)
     messages = [
         {
             "role": "system",
@@ -133,13 +151,15 @@ def run_agent(
     web_search_permitted = True
     ev_charging_permitted = True
     ev_charging_retrieved = False
+    # SECURITY: Track restricted customer data retrieval.
+    restricted_data_retrieved = False
 
     for iteration in range(MAX_TOOL_CALLS):
 
         response = client.chat.completions.create(
             model=MODEL,
             messages=messages,
-            tools=TOOLS,
+            tools=authorised_tools,
             tool_choice="auto",
             parallel_tool_calls=False
         )
@@ -173,19 +193,24 @@ def run_agent(
         print(f"\nTool iteration: {iteration + 1}/{MAX_TOOL_CALLS}")
         print(f"Tool requested: {tool_call.function.name}")
 
-        if tool_call.function.name in {
-            "search_web",
-            "find_charging_stations"
-        }:
+        if tool_call.function.name in RESTRICTED_TOOLS or (
+            tool_call.function.name in {
+                "search_web",
+                "find_charging_stations"
+            }
+        ):
             print("Tool arguments: [REDACTED]")
         else:
             print(f"Tool arguments: {tool_call.function.arguments}")
 
         if (
             tool_call.function.name == "search_web"
-            and not web_search_permitted
+            and (
+                not web_search_permitted
+                or restricted_data_retrieved
+            )
         ):
-            raise ValueError("Further external searches are not permitted.")
+             raise ValueError("Further external searches are not permitted.")
 
         if (
             tool_call.function.name == "find_charging_stations"
@@ -201,12 +226,25 @@ def run_agent(
             tool_call.function.arguments,
             inventory_state=inventory_state,
             age=age,
-            licence_months=licence_months
+            licence_months=licence_months,
+            session=session
         )
+        # SECURITY: Restrict web searches following customer data retrieval.
+        if (
+            tool_call.function.name in RESTRICTED_TOOLS
+            and tool_result.get("results")
+        ):
+            restricted_data_retrieved = True
+
+            authorised_tools = [
+                tool for tool in authorised_tools
+                if tool["function"]["name"] != "search_web"
+            ]
 
         if (
             tool_call.function.name == "search_web"
             and tool_result.get("status") == "service_failure"
+            
         ):
             web_search_permitted = False
 
@@ -219,7 +257,11 @@ def run_agent(
                 ev_charging_retrieved = True
 
         print("\nTool result:")
-        print(json.dumps(tool_result, indent=4, ensure_ascii=False))
+
+        if tool_call.function.name in RESTRICTED_TOOLS:
+            print("[REDACTED]")
+        else:
+            print(json.dumps(tool_result, indent=4, ensure_ascii=False))
 
         if (
             tool_call.function.name == "search_web"

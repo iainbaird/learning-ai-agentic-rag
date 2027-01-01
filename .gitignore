@@ -14,3 +14,4 @@ storage/
 # Application logs
 *.log
 data/inventory.db
+data/customers.db

@@ -1,3 +1,56 @@
+from copy import deepcopy
+
+from session_context import SessionContext
+from rbac_policy import get_permitted_tools
+
+MY_LEASE_DETAILS_TOOL = {
+    "type": "function",
+    "function": {
+        "name": "get_my_lease_details",
+        "description": (
+            "Retrieve the authenticated customer's own vehicle "
+            "lease details, including vehicle make, model, "
+            "monthly payment and lease dates."
+        ),
+        "strict": True,
+        "parameters": {
+            "type": "object",
+            "properties": {},
+            "required": [],
+            "additionalProperties": False
+        }
+    }
+}
+
+CUSTOMER_LEASE_DETAILS_TOOL = {
+    "type": "function",
+    "function": {
+        "name": "get_customer_lease_details",
+        "description": (
+            "Retrieve lease details for a specified customer "
+            "using their customer identifier. "
+            "The customer identifier must be explicitly "
+            "provided by the user. Do not invent or infer it."
+        ),
+        "strict": True,
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "customer_id": {
+                    "type": "string",
+                    "description": (
+                        "Customer identifier consisting of "
+                        "the letter C followed by three digits, "
+                        "for example C001."
+                    )
+                }
+            },
+            "required": ["customer_id"],
+            "additionalProperties": False
+        }
+    }
+}
+
 AVAILABLE_VEHICLES_TOOL = {
     "type": "function",
     "function": {
@@ -177,5 +230,18 @@ TOOLS = [
     UPCOMING_VEHICLES_TOOL,
     ALTERNATIVE_VEHICLES_TOOL,
     WEB_SEARCH_TOOL,
-    EV_CHARGING_TOOL
+    EV_CHARGING_TOOL,
+    MY_LEASE_DETAILS_TOOL,
+    CUSTOMER_LEASE_DETAILS_TOOL
 ]
+
+def get_authorised_tool_definitions(
+    session: SessionContext
+) -> list[dict]:
+    permitted_tools = get_permitted_tools(session)
+
+    return [
+        deepcopy(tool)
+        for tool in TOOLS
+        if tool["function"]["name"] in permitted_tools
+    ]

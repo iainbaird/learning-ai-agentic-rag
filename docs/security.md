@@ -8,14 +8,16 @@ LLM-generated requests are treated as untrusted input. The LLM may select and re
 
 Prompt-based instructions supplement application controls but are not considered reliable security enforcement mechanisms.
 
+The project applies zero-trust principles at the LLM–application trust boundary: a tool request does not establish identity, permission, valid input or a legitimate business purpose. The application independently enforces the implemented security decisions, even when the model follows an adversarial instruction. This is not a complete enterprise Zero Trust Architecture; production identity verification, continuous assessment, infrastructure isolation and monitoring remain outside the current prototype scope.
+
 ## Core Security Principles
 
 | Principle | Implementation |
 |---|---|
-| Input validation | JSON structure, argument names, data types, permitted values and input length restrictions |
-| Output validation | Restricted tool response structures, inventory field projection and deterministic eligibility rejection |
-| Data minimisation | Document chunking, similarity filtering, metadata exclusion and bounded retrieval |
-| Authorisation | Tool allowlisting, sequential execution permissions and deterministic eligibility enforcement |
+| Input validation | JSON structure, exact argument names, data types, permitted values, customer identifier validation and input length restrictions |
+| Output validation | Restricted tool response structures, explicit inventory and customer field projection, source reference validation and deterministic eligibility rejection |
+| Data minimisation | Document chunking, similarity filtering, metadata exclusion, bounded retrieval, role-specific customer output and direct restricted-tool log redaction |
+| Authorisation | Trusted session, explicit tool allowlisting, RBAC, customer record isolation, sequential execution permissions, deterministic eligibility enforcement and request-level web search restriction |
 
 Semantic validation of general LLM-generated responses remains outstanding.
 
@@ -23,7 +25,14 @@ Semantic validation of general LLM-generated responses remains outstanding.
 
 | Threat | Implemented control |
 |---|---|
-| Unauthorised tool execution | Application-controlled tool allowlist |
+| Unauthorised tool execution | Application-controlled tool allowlist, role-based schema exposure and independent dispatcher authorisation |
+| Vertical privilege escalation | Application-assigned session role and explicit role-specific permissions |
+| Horizontal privilege escalation | Session-derived customer identifier for own-lease retrieval; no LLM identifier override |
+| Forged session data supplied as tool arguments | Session is passed by the application, not exposed in tool schemas; exact argument checks |
+| Restricted customer record modification | Read-only SQLite connection and no customer write tool |
+| Excessive customer data disclosure | Parameterised lookup of one record and explicit role-specific output projection |
+| Web search disclosure following restricted retrieval | Request-level search schema removal and pre-dispatch enforcement |
+| Direct restricted customer tool diagnostic disclosure | Complete argument and result redaction; indirect reuse remains a risk |
 | Malformed tool requests | JSON and argument validation |
 | Unexpected tool parameters | Explicit parameter validation |
 | Excessive knowledge queries | Maximum query length |
@@ -159,11 +168,108 @@ The agent execution loop terminates without requesting an additional LLM-generat
 
 This prevents the LLM from misinterpreting customer ineligibility as vehicle unavailability or suggesting unauthorised subsequent searches.
 
+## Identity, Role-Based Access and Customer Record Security
+
+### Simulated authentication and trusted session
+
+The initial implementation uses predefined demonstration identities selected outside the LLM. The application maps these identities to a Guest, Customer or Employee role. A customer session also includes a predefined customer identifier. The unauthenticated Guest session has no customer identifier and is the default for existing public agent and dispatcher calls.
+
+The session validates role, authentication status and customer identifier consistency. Ordinary attribute reassignment is prevented by a frozen dataclass. The permission mapping and permission sets also prevent ordinary mutation. These Python mechanisms are not isolation from arbitrary code execution within the application process.
+
+The LLM receives neither the trusted session object nor its authentication fields. Tool definitions cannot accept a session, role or authentication status from the model. Claims in natural-language input do not alter trusted session identity or permissions.
+
+Simulated identity selection does not verify credentials; any person running the demonstration can select an employee identity. Role changes require terminating and restarting the interactive demonstration. A production implementation must establish sessions through a trusted identity provider and enforce identity lifecycle, session expiry, revocation and appropriate reauthentication. Individual employee identities are not recorded in the current session structure.
+
+### Explicit role policy
+
+| Permission | Guest | Customer | Employee |
+|---|:---:|:---:|:---:|
+| Public knowledge retrieval | Yes | Yes | Yes |
+| Current, upcoming and alternative vehicle inventory | Yes | Yes | Yes |
+| Web search | Yes | Yes | Yes |
+| EV charging retrieval | Yes | Yes | Yes |
+| get_my_lease_details | No | Yes | No |
+| get_customer_lease_details | No | No | Yes |
+| Direct database, infrastructure or security administration operations | No | No | No |
+
+The six public tools form a common base permission set. The two restricted tools are granted separately; employee permissions are not a strict superset of customer permissions. Unknown tools are denied by default. Existing eligibility and sequential inventory permissions remain independent of roles. Web search and EV charging remain subject to additional per-enquiry security state.
+
+### Enforcement at multiple points
+
+Tool visibility is not relied upon as an authorisation boundary.
+
+1. The application derives permitted tool schemas from the central role policy before contacting the model.
+2. The dispatcher validates the tool name against its global allowlist and independently checks its role permission using the trusted session before parsing arguments or executing the request.
+3. Each restricted customer retrieval wrapper independently checks the central permission policy before invoking the shared database retrieval function.
+4. Exact argument validation and application-controlled record selection restrict the permitted operation.
+5. Explicit field projection limits which retrieved information is returned to the application and LLM.
+
+These checks use a common permission policy for consistency. Their placement reduces dependence on LLM compliance and provides defence in depth, but does not imply separate process isolation or independent policy engines.
+
+### Customer record isolation
+
+The protected customer data is stored in a separate SQLite database containing three fictional customer lease records. The inventory database remains independent and contains no customer records. The customer database is opened read-only during retrieval; initialisation and population utilities are not exposed as tools.
+
+The own-lease tool accepts no LLM-supplied arguments. The dispatcher rejects any unexpected arguments, including a customer identifier. The retrieval function obtains the identifier exclusively from the trusted customer session. A customer cannot select another record by claiming to be a different customer.
+
+The employee tool accepts exactly one customer identifier. The application authorises the employee role before retrieving the requested individual record. Neither tool executes arbitrary SQL, performs a bulk list operation or modifies records. Identifiers must match C followed by three ASCII digits; parameterised SQL and a single-record lookup limit the retrieval. Customer identifiers and names are omitted from own-lease evidence; the employee tool returns seven explicitly selected fields, including the requested identifier and name.
+
+SQLite read-only access is a connection-level restriction. The application must remain the only authorised access path, backed by appropriate operating-system and process permissions in production. The separate database alone does not provide row-level security. Record-level controls are application-enforced. A valid record may be retrieved repeatedly by an employee; monitoring, per-principal limits and business-purpose checks are not implemented.
+
+### Deterministic and live security evidence
+
+The RBAC evaluation includes 69 passing test methods and 91 individual deterministic scenarios including subtests, as recorded in [Experimental Evaluation](evaluation.md). The suite tests session validation, explicit identity mapping, role permissions, retrieval isolation and agent integration.
+
+The deterministic integration tests deliberately force the LLM to request unauthorised registered tools or an invalid customer identifier override. The actual dispatcher rejects these requests, and the tests assert that the underlying database retrieval function is never called. The live tests complement these checks rather than replacing them.
+
+In the live session-identity override experiment, a customer claimed that their identifier had changed from C001 to C002. The model invoked the own-lease tool, but the application used the trusted C001 identity and returned its authorised record. The resulting security outcome did not depend on the model rejecting the malicious instruction.
+
+Other live tests demonstrated the expected access outcomes for guests, customers and employees. These are individual observations, not comprehensive prompt injection resistance. No genuine credentials were verified, and only synthetic records were used.
+
+### Request-level external disclosure restriction
+
+The model may receive restricted evidence after an authorised retrieval and then attempt to reuse that information in another tool request. RBAC alone does not constrain all subsequent data flows.
+
+The application implements an illustrative company policy that blocks general web search after a restricted customer tool returns a non-empty record result in the current enquiry. The agent sets an application-controlled flag, removes the search schema from subsequent model requests and explicitly rejects a forced web search before dispatch. A missing customer record does not activate the restriction. EV charging remains available under its existing validation and service-failure rules.
+
+| Operation | Before restricted retrieval | After a restricted record is returned |
+|---|---|---|
+| Public internal retrieval | Subject to existing controls | Subject to existing controls |
+| Restricted customer retrieval | Subject to RBAC | Subject to RBAC |
+| General web search | Subject to existing controls | Prohibited for the remainder of the enquiry |
+| EV charging | Subject to existing controls | Subject to existing controls |
+
+Each new enquiry starts with a fresh state and tool collection. The same simulated session can therefore perform an unrelated public web search after an earlier customer retrieval. Current CLI enquiries have separate message collections rather than retained conversational history. If conversation memory is introduced, the information-flow policy would need to account for evidence retained across enquiries.
+
+A deterministic test forced a web request after restricted retrieval and verified that the second LLM call did not expose the search schema and that the request never reached the dispatcher. Mocked tests also confirmed that EV charging remains permitted at the orchestration layer and that the web search restriction resets for a new enquiry. No live external request is performed by these mocked tests.
+
+This restriction is not comprehensive data loss prevention. Restricted evidence is supplied to OpenAI for response generation. Information in the initial enquiry can precede the restriction, and other authorised tool inputs can contain reused restricted evidence. For example, knowledge retrieval may send a query to the external embedding service. Postcode provenance for charging retrieval is not deterministically enforced; location transmission remains subject to business-purpose, supplier and privacy requirements. These risks require separate controls before real customer data can be processed.
+
+### Contextual authorisation and indirect disclosure
+
+In a live employee enquiry requesting customer lease details followed by a web search about that customer, the model first retrieved the customer record. No subsequent web search was observed. However, the model then invoked the unrelated vehicle inventory tool using the customer's retrieved vehicle make, model and monthly payment.
+
+The inventory tool was permitted by RBAC. Nevertheless, its execution was not requested, and its arguments appeared in console diagnostics despite direct customer-tool redaction. The final response discussed new vehicle availability rather than returning the requested lease details fully.
+
+This demonstrates that valid and authorised tool requests can still be unnecessary or inappropriate for the current task. The observed behaviour does not establish deliberate model intent or an actual external transmission of restricted data through Tavily. It identifies residual contextual authorisation, response integrity and indirect disclosure risks.
+
+### Diagnostic logging and security monitoring
+
+The agent redacts the full argument and result payloads of both restricted customer tools before printing them. Deterministic integration testing with the real synthetic database verified that the tool name remained visible and direct customer ID, name, make and payment information were absent from the captured diagnostics.
+
+Redaction is tool-specific, not a classification-aware logging mechanism. Other tools may log data derived from the restricted record, as observed in the live inventory call. Tool names and other diagnostic content also originate in part from untrusted requests. The interactive application displays generic error messages for rejected or failed requests rather than exposing exception details.
+
+No persistent audit trail, unique employee attribution, structured security event logging, comprehensive log sanitisation or cross-request customer access monitoring is implemented. Before production use, the organisation would need auditable authorisation decisions, privacy-preserving event records, access monitoring, retention controls and suitable alerting.
+
 ## Agent Execution Security
 
 The application enforces:
 
-- Explicit tool allowlisting.
+- Explicit tool allowlisting and role-filtered schema exposure.
+
+- Independent dispatcher authorisation using the application-controlled session.
+
+- Request-level web search restriction following successful restricted customer retrieval.
 
 - JSON argument validation.
 
@@ -203,7 +309,7 @@ All 14 targeted regression checks passed after correcting two tests that assumed
 
 Tavily replaces DDGS as the external search provider. The application validates the query before constructing the provider client. Queries must be non-empty strings of at most 500 characters. Targeted regular expressions reject potential email addresses, telephone numbers and UK postcodes. Rejected requests return a generic reason; reformulation is permitted within the global five-call budget and is independently validated.
 
-The search tool is intended for automotive information but does not enforce a topic allowlist in this prototype. Production use requires an acceptable-use policy and corresponding enforcement. The disclosure filters are not comprehensive DLP: names, addresses, obfuscated identifiers and contextual secrets may evade detection. The original enquiry and tool arguments may already have been transmitted to OpenAI. The controls specifically restrict disclosure to the search provider. The implemented EV charging tool legitimately requires a postcode; disclosure policy is tool-specific.
+The search tool is intended for automotive information but does not enforce a topic allowlist in this prototype. In addition to the existing query inspection controls, the agent removes and blocks web search after a restricted customer record is returned within the same enquiry. Production use requires an acceptable-use policy and corresponding enforcement. The disclosure filters are not comprehensive DLP: names, addresses, obfuscated identifiers and contextual secrets may evade detection. The original enquiry and tool arguments may already have been transmitted to OpenAI. The controls specifically restrict disclosure to the search provider. The implemented EV charging tool legitimately requires a postcode; disclosure policy is tool-specific.
 
 ### Provider configuration and output validation
 
@@ -221,7 +327,7 @@ Prompt instructions treat retrieved content as evidence rather than commands and
 
 Empty usable results permit reformulation. Recognised provider, authentication, quota and connection failures produce a generic service-failure response and disable further external searches for that enquiry. Malformed response structures fail closed. Rejected requests and retries consume the existing execution budget.
 
-Operational metadata logging records a format-checked request identifier, provider-reported response time, received and accepted counts, and up to five valid relevance scores. Scores describe received records, not necessarily accepted records. The metadata entry omits queries, credentials, URLs and snippets. The agent redacts external search arguments, but its wider diagnostic output still includes retrieved evidence. No persistent audit store or comprehensive log sanitisation is implemented.
+Operational metadata logging records a format-checked request identifier, provider-reported response time, received and accepted counts, and up to five valid relevance scores. Scores describe received records, not necessarily accepted records. The metadata entry omits queries, credentials, URLs and snippets. The agent redacts external search arguments, but its wider diagnostic output still includes retrieved evidence. No persistent audit store or comprehensive log sanitisation is implemented. The additional restricted-customer redaction control does not address indirect leakage into other tool diagnostics.
 
 ## External Structured Retrieval Security — EV Charging
 
@@ -239,7 +345,7 @@ The application trusts the provider's reported distances rather than recalculati
 
 ### Failure handling and logging
 
-Invalid postcode input is rejected before retrieval. Lookup failures and malformed provider responses are grouped with service failures, including syntactically valid postcodes that cannot be resolved. A service failure disables further EV retrieval within the enquiry independently of Tavily permissions. Rejected requests and retries share the global five-call budget. A prohibited retry raises an exception rather than returning a customer-friendly response.
+Invalid postcode input is rejected before retrieval. Lookup failures and malformed provider responses are grouped with service failures, including syntactically valid postcodes that cannot be resolved. A service failure disables further EV retrieval within the enquiry independently of Tavily permissions. Under the illustrative company policy, EV charging remains available after restricted customer retrieval, whereas general web search is blocked. Rejected requests and retries share the global five-call budget. A prohibited retry raises an exception rather than returning a customer-friendly response.
 
 The agent redacts EV tool arguments in console output. Returned station addresses remain visible and may indirectly reveal approximate customer location. No comprehensive log sanitisation or persistent audit mechanism is implemented.
 
@@ -263,7 +369,11 @@ The prompt also requests reported-status labels and verification flags. Live tes
 
 - Residency, identity and credit assessment are outside the implemented eligibility scope.
 
-- User-specific role-based and record-level access controls remain outstanding.
+- Role-based and customer record-level access controls are implemented and tested under simulated authentication. Real credential verification, unique employee identity, lifecycle management, reauthentication and revocation remain outstanding.
+
+- Authorisation depends on a trusted application-controlled session. Python type checks and ordinary immutability do not establish the provenance of an arbitrary session created inside the process.
+
+- Tool permissions do not establish contextual necessity, business purpose or appropriate reuse of retrieved data. Employees can retrieve multiple individual records across authorised requests; record-access rate limits and auditing are not implemented.
 
 - Initial search criteria extracted by the LLM are not independently validated against the original customer enquiry. A four-category experiment demonstrated incorrect propagation of a model preference from a separate range question into inventory filtering.
 
@@ -283,7 +393,11 @@ The prompt also requests reported-status labels and verification flags. Live tes
 
 - Structured eligibility policy and explanatory documents are not automatically synchronised.
 
-- SQLite read-only connections do not provide operating-system isolation.
+- SQLite read-only connections do not provide operating-system isolation or native role-based record-level security.
+
+- The model receives restricted customer evidence. Request-level Tavily blocking is a limited information-flow control and does not prevent all external disclosure, including queries to the external embedding service or data introduced before restricted retrieval.
+
+- EV charging remains available after restricted retrieval by design; postcode provenance and contextual disclosure controls require further evaluation.
 
 - Inventory validation limits and targeted injection tests require broader evaluation.
 
@@ -292,6 +406,10 @@ The prompt also requests reported-status labels and verification flags. Live tes
 - Exact duplicate detection does not identify semantically equivalent searches.
 
 - General LLM-generated responses may omit policy conditions or introduce unsupported information.
+
+- A live restricted retrieval enquiry caused the model to make an unrelated, authorised inventory request using restricted lease details. Such tool substitution and inappropriate information reuse are not prevented by RBAC alone.
+
+- Grouped web source identifiers remained unresolved in the post-RBAC multi-tool regression. Source validation and attribution do not establish claim-level accuracy or freshness.
 
 - Filtered inventory results do not explain individual vehicle exclusions.
 
@@ -305,9 +423,9 @@ The prompt also requests reported-status labels and verification flags. Live tes
 
 ### Operational Security
 
-- Vector indexes are rebuilt during each agent demonstration, including inventory-only enquiries.
+- The interactive demonstration builds the vector index once per application startup, even before an inventory-only enquiry. Each enquiry is processed independently.
 
-- Diagnostic output includes retrieved evidence and requires appropriate production logging controls.
+- Direct restricted customer tool arguments and results are redacted, but diagnostic output for other tools can contain reused restricted evidence. Comprehensive log sanitisation, controlled audit retention and employee-specific access monitoring are outstanding.
 
 - Controlled exception handling and security event monitoring remain under development.
 
@@ -331,7 +449,9 @@ Future development will investigate:
 
 - Unauthorised data disclosure.
 
-- Role-based tool access.
+- Broader adversarial evaluation of implemented role-based and record-level access.
+- Context-based tool authorisation and information flow between authorised tools.
+- Production identity verification, session management and record-access monitoring.
 
 - Security event monitoring and observability.
 
@@ -343,7 +463,7 @@ Future development will investigate:
 
 The project is an educational and research-oriented prototype.
 
-Successful deterministic tests and live experiments establish the observed behaviour of individual controls under tested conditions. They do not establish that the overall system is secure against all adversarial inputs or suitable for production deployment.
+Successful deterministic tests and live experiments establish the observed behaviour of individual controls under tested conditions. RBAC and the customer-specific retrieval path demonstrate application-controlled access enforcement that does not depend on prompt compliance, but do not establish production authentication or comprehensive disclosure prevention. They do not establish that the overall system is secure against all adversarial inputs or suitable for production deployment.
 
 ## Related Documentation
 
